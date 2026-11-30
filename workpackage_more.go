@@ -1,0 +1,351 @@
+package strip
+
+// The rest of work-item-management (AGT-12): creating and relating work packages, finding them, projects,
+// and editing a comment, so every OpenProject call a session makes goes through work-item-management.
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/url"
+	"sort"
+	"strings"
+)
+
+// workPackageNumber is a work package's number, which links between work packages use.
+func workPackageNumber(id string) (int, error) {
+	if err := checkID(id); err != nil {
+		return 0, err
+	}
+	var wp struct {
+		ID int `json:"id"`
+	}
+	if err := openProject("GET", "/work_packages/"+id, nil, &wp); err != nil {
+		return 0, err
+	}
+	return wp.ID, nil
+}
+
+// typeHref is the type with this name in the project, in any case.
+func typeHref(project, name string) (string, error) {
+	var types struct {
+		Embedded struct {
+			Elements []struct {
+				Name  string `json:"name"`
+				Links struct {
+					Self struct {
+						Href string `json:"href"`
+					} `json:"self"`
+				} `json:"_links"`
+			} `json:"elements"`
+		} `json:"_embedded"`
+	}
+	if err := openProject("GET", strings.TrimPrefix(project, "/api/v3")+"/types", nil, &types); err != nil {
+		return "", err
+	}
+	var names []string
+	for _, t := range types.Embedded.Elements {
+		if strings.EqualFold(t.Name, strings.TrimSpace(name)) {
+			return t.Links.Self.Href, nil
+		}
+		names = append(names, t.Name)
+	}
+	return "", fmt.Errorf("that project has no type %q; it has %s", name, strings.Join(names, ", "))
+}
+
+// NewWorkPackage is what work-item-management create files; Type defaults to Task.
+type NewWorkPackage struct {
+	Project, Subject, Description, Type string
+}
+
+// CreateWorkPackage files a work package in a project named as people do.
+func CreateWorkPackage(n NewWorkPackage) (*Ticket, error) {
+	subject := strings.TrimSpace(n.Subject)
+	if subject == "" || strings.ContainsAny(subject, "\r\n") {
+		return nil, errors.New("--subject is missing or more than one line")
+	}
+	if strings.TrimSpace(n.Project) == "" {
+		return nil, errors.New("--project is missing: give its identifier, such as AGT, or its name")
+	}
+	project, err := projectHref(n.Project)
+	if err != nil {
+		return nil, err
+	}
+	kind := n.Type
+	if kind == "" {
+		kind = "Task"
+	}
+	typ, err := typeHref(project, kind)
+	if err != nil {
+		return nil, err
+	}
+	body := map[string]any{"subject": subject, "_links": map[string]any{"type": map[string]string{"href": typ}}}
+	if d := strings.TrimSpace(n.Description); d != "" {
+		body["description"] = map[string]string{"format": "markdown", "raw": d}
+	}
+	var wp workPackage
+	if err := openProject("POST", strings.TrimPrefix(project, "/api/v3")+"/work_packages", body, &wp); err != nil {
+		return nil, err
+	}
+	return wp.ticket(), nil
+}
+
+// RelateWorkPackages links from to to; kind is OpenProject's relation type, such as
+// relates, blocks, follows or duplicates. OpenProject keeps one link between two work
+// packages, so a link that already exists is looked for first: the same kind is already
+// true and reports already, and another kind is refused, naming it (AGT-63).
+func RelateWorkPackages(from, to, kind string) (already bool, err error) {
+	if kind == "" {
+		kind = "relates"
+	}
+	a, err := workPackageNumber(from)
+	if err != nil {
+		return false, err
+	}
+	b, err := workPackageNumber(to)
+	if err != nil {
+		return false, err
+	}
+	existing, _, err := relationBetween(a, b)
+	if err != nil {
+		return false, err
+	}
+	switch existing {
+	case "":
+	case kind:
+		return true, nil
+	default:
+		return false, fmt.Errorf("%s already %s %s, and OpenProject keeps one link between two work packages", from, existing, to)
+	}
+	var done struct{}
+	return false, openProject("POST", fmt.Sprintf("/work_packages/%d/relations", a), map[string]any{
+		"type":   kind,
+		"_links": map[string]any{"to": map[string]string{"href": fmt.Sprintf("/api/v3/work_packages/%d", b)}},
+	}, &done)
+}
+
+// UnrelateWorkPackages takes off the link between two work packages, whichever of them
+// made it, and gives its kind as read from a's side; a link added by mistake otherwise
+// stays for good (AGT-72). There being no link is an error, so a mistyped ID says so.
+func UnrelateWorkPackages(from, to string) (kind string, err error) {
+	a, err := workPackageNumber(from)
+	if err != nil {
+		return "", err
+	}
+	b, err := workPackageNumber(to)
+	if err != nil {
+		return "", err
+	}
+	kind, id, err := relationBetween(a, b)
+	if err != nil {
+		return "", err
+	}
+	if kind == "" {
+		return "", fmt.Errorf("%s and %s aren't linked", from, to)
+	}
+	return kind, openProject("DELETE", fmt.Sprintf("/relations/%d", id), nil, nil)
+}
+
+// relationBetween is the kind of the link from work package a to b, read from a's
+// side (a link b made as "follows" is "precedes" here), and the link's own ID, or ""
+// when there is none.
+func relationBetween(a, b int) (string, int, error) {
+	var relations struct {
+		Embedded struct {
+			Elements []struct {
+				ID          int    `json:"id"`
+				Type        string `json:"type"`
+				ReverseType string `json:"reverseType"`
+				Links       struct {
+					From, To struct {
+						Href string `json:"href"`
+					}
+				} `json:"_links"`
+			} `json:"elements"`
+		} `json:"_embedded"`
+	}
+	if err := openProject("GET", fmt.Sprintf("/work_packages/%d/relations", a), nil, &relations); err != nil {
+		return "", 0, err
+	}
+	self, other := fmt.Sprintf("/api/v3/work_packages/%d", a), fmt.Sprintf("/api/v3/work_packages/%d", b)
+	for _, r := range relations.Embedded.Elements {
+		switch {
+		case r.Links.From.Href == self && r.Links.To.Href == other:
+			return r.Type, r.ID, nil
+		case r.Links.From.Href == other && r.Links.To.Href == self:
+			return r.ReverseType, r.ID, nil
+		}
+	}
+	return "", 0, nil
+}
+
+// Search is what work-item-management find looks for; an empty field doesn't narrow it.
+type Search struct {
+	Project, Status, Text string
+	Open                  bool
+}
+
+// FoundWorkPackage is one line of work-item-management find.
+type FoundWorkPackage struct {
+	Key, Status, Project, Subject string
+}
+
+func filter(name, operator string, values ...string) map[string]any {
+	if values == nil {
+		values = []string{}
+	}
+	return map[string]any{name: map[string]any{"operator": operator, "values": values}}
+}
+
+// FindWorkPackages lists the work packages matching s, newest first, at most 100.
+func FindWorkPackages(s Search) ([]FoundWorkPackage, error) {
+	var filters []map[string]any
+	if s.Project != "" {
+		href, err := projectHref(s.Project)
+		if err != nil {
+			return nil, err
+		}
+		filters = append(filters, filter("project", "=", strings.TrimPrefix(href, "/api/v3/projects/")))
+	}
+	switch {
+	case s.Status != "":
+		href, err := statusHref(s.Status)
+		if err != nil {
+			return nil, err
+		}
+		filters = append(filters, filter("status", "=", strings.TrimPrefix(href, "/api/v3/statuses/")))
+	case s.Open:
+		filters = append(filters, filter("status", "o"))
+	default:
+		filters = append(filters, filter("status", "*"))
+	}
+	if t := strings.TrimSpace(s.Text); t != "" {
+		filters = append(filters, filter("search", "**", t))
+	}
+	f, _ := json.Marshal(filters)
+	q := url.Values{"pageSize": {"100"}, "filters": {string(f)}, "sortBy": {`[["id","desc"]]`}}
+	var found struct {
+		Embedded struct {
+			Elements []workPackage `json:"elements"`
+		} `json:"_embedded"`
+	}
+	if err := openProject("GET", "/work_packages?"+q.Encode(), nil, &found); err != nil {
+		return nil, err
+	}
+	var out []FoundWorkPackage
+	for _, wp := range found.Embedded.Elements {
+		out = append(out, FoundWorkPackage{Key: wp.DisplayID, Status: wp.Links.Status.Title, Project: wp.Links.Project.Title, Subject: wp.Subject})
+	}
+	return out, nil
+}
+
+// ProjectRow is one line of work-item-management projects.
+type ProjectRow struct {
+	Identifier, Name, Parent string
+}
+
+// ListProjects lists every project with its identifier, by name.
+func ListProjects() ([]ProjectRow, error) {
+	var all struct {
+		Embedded struct {
+			Elements []struct {
+				Identifier string `json:"identifier"`
+				Name       string `json:"name"`
+				Links      struct {
+					Parent struct {
+						Title string `json:"title"`
+					} `json:"parent"`
+				} `json:"_links"`
+			} `json:"elements"`
+		} `json:"_embedded"`
+	}
+	if err := openProject("GET", "/projects?pageSize=1000", nil, &all); err != nil {
+		return nil, err
+	}
+	var out []ProjectRow
+	for _, p := range all.Embedded.Elements {
+		out = append(out, ProjectRow{Identifier: p.Identifier, Name: p.Name, Parent: p.Links.Parent.Title})
+	}
+	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
+	return out, nil
+}
+
+// CreateProject makes a top-level project; identifier may be empty, for OpenProject to
+// make one from the name.
+func CreateProject(name, identifier, description string) (ProjectRow, error) {
+	if name = strings.TrimSpace(name); name == "" {
+		return ProjectRow{}, errors.New("the project needs a name")
+	}
+	body := map[string]any{"name": name}
+	if identifier = strings.TrimSpace(identifier); identifier != "" {
+		body["identifier"] = identifier
+	}
+	if d := strings.TrimSpace(description); d != "" {
+		body["description"] = map[string]string{"format": "markdown", "raw": d}
+	}
+	var made struct {
+		Identifier string `json:"identifier"`
+		Name       string `json:"name"`
+	}
+	if err := openProject("POST", "/projects", body, &made); err != nil {
+		return ProjectRow{}, err
+	}
+	return ProjectRow{Identifier: made.Identifier, Name: made.Name}, nil
+}
+
+// RenameProject gives a project a new name. A session's strip finds its repo's project by
+// name (projectFor), so a renamed repo's project is renamed with it (OPADMIN-35); a name
+// another top-level project already has is refused, since the strip would take whichever
+// came first.
+func RenameProject(project, name string) (ProjectRow, error) {
+	if name = strings.TrimSpace(name); name == "" || strings.ContainsAny(name, "\r\n") {
+		return ProjectRow{}, errors.New("the new name is missing or more than one line")
+	}
+	href, err := projectHref(project)
+	if err != nil {
+		return ProjectRow{}, err
+	}
+	var all struct {
+		Embedded struct {
+			Elements []struct {
+				ID         int    `json:"id"`
+				Identifier string `json:"identifier"`
+				Name       string `json:"name"`
+				Links      struct {
+					Parent struct {
+						Href string `json:"href"`
+					} `json:"parent"`
+				} `json:"_links"`
+			} `json:"elements"`
+		} `json:"_embedded"`
+	}
+	if err := openProject("GET", "/projects?pageSize=1000", nil, &all); err != nil {
+		return ProjectRow{}, err
+	}
+	for _, p := range all.Embedded.Elements {
+		if fmt.Sprintf("/api/v3/projects/%d", p.ID) != href && p.Links.Parent.Href == "" && strings.EqualFold(p.Name, name) {
+			return ProjectRow{}, fmt.Errorf("project %s is already named %q", p.Identifier, p.Name)
+		}
+	}
+	var renamed struct {
+		Identifier string `json:"identifier"`
+		Name       string `json:"name"`
+	}
+	if err := openProject("PATCH", strings.TrimPrefix(href, "/api/v3"), map[string]any{"name": name}, &renamed); err != nil {
+		return ProjectRow{}, err
+	}
+	return ProjectRow{Identifier: renamed.Identifier, Name: renamed.Name}, nil
+}
+
+// EditComment replaces a comment's text, by the number work-item-management show --comments gives it.
+// OpenProject takes the new text as a plain string here.
+func EditComment(activity int, text string) error {
+	if activity <= 0 {
+		return errors.New("give the comment's number, from work-item-management show <ID> --comments")
+	}
+	if text = strings.TrimSpace(text); text == "" {
+		return errors.New("the comment is empty")
+	}
+	var done struct{}
+	return openProject("PATCH", fmt.Sprintf("/activities/%d", activity), map[string]any{"comment": text}, &done)
+}

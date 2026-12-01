@@ -3,12 +3,12 @@ module forgejo.romaine.life/romaine-life/strip
 go 1.26.1
 
 require (
+	forgejo.romaine.life/romaine-life/auth-client v0.1.0
 	forgejo.romaine.life/romaine-life/netclient v0.1.1
 	forgejo.romaine.life/romaine-life/strip-protocol v0.1.5
 	forgejo.romaine.life/romaine-life/strip-store v0.1.7
 	forgejo.romaine.life/romaine-life/transcript v0.1.0
-	github.com/romaine-life/auth v0.1.79
-	golang.org/x/sys v0.49.0
+	golang.org/x/sys v0.50.0
 )
 
 require (
@@ -24,7 +24,6 @@ require (
 	github.com/mtibben/percent v0.2.1 // indirect
 	github.com/ncruces/go-strftime v1.1.0 // indirect
 	github.com/remyoudompheng/bigfft v0.0.0-20230129092748-24d4a6f8daec // indirect
-	golang.org/x/crypto v0.58.0 // indirect
 	golang.org/x/term v0.47.0 // indirect
 	modernc.org/libc v1.79.0 // indirect
 	modernc.org/mathutil v1.7.1 // indirect

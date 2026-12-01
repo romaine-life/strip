@@ -13,8 +13,8 @@ import (
 	"strings"
 	"time"
 
+	authclient "forgejo.romaine.life/romaine-life/auth-client"
 	"forgejo.romaine.life/romaine-life/netclient"
-	authclient "github.com/romaine-life/auth/client"
 )
 
 var ticketRE = regexp.MustCompile(`^(?:[0-9]{1,7}|[A-Z][A-Z0-9_]{0,9}-[0-9]{1,7})$`)

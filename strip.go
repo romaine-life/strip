@@ -12,8 +12,8 @@ import (
 	"time"
 	"unicode"
 
+	authclient "forgejo.romaine.life/romaine-life/auth-client"
 	"forgejo.romaine.life/romaine-life/strip-protocol"
-	authclient "github.com/romaine-life/auth/client"
 )
 
 type Focus struct {

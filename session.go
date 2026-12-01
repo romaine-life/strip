@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
+	authclient "forgejo.romaine.life/romaine-life/auth-client"
 	"forgejo.romaine.life/romaine-life/transcript"
-	authclient "github.com/romaine-life/auth/client"
 )
 
 // Where a session opened outside any repo files its work package (OPADMIN-12).

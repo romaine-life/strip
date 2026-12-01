@@ -1,3 +1,5 @@
+# Check an agent's proposal as Nelson would
+
 An agent working with Nelson ended its turn proposing something or asking him
 to decide. Review it as he would. Sometimes the answer is already written down.
 More often it isn't stated outright, but his disposition is there across many

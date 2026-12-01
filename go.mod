@@ -7,7 +7,7 @@ require (
 	forgejo.romaine.life/romaine-life/strip-protocol v0.1.5
 	forgejo.romaine.life/romaine-life/strip-store v0.1.7
 	forgejo.romaine.life/romaine-life/transcript v0.1.0
-	github.com/romaine-life/auth v0.1.78
+	github.com/romaine-life/auth v0.1.79
 	golang.org/x/sys v0.49.0
 )
 

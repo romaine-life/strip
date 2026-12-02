@@ -226,7 +226,7 @@ func CommentWorkPackage(id, text string) error {
 
 // WorkPackageChange is what work-item-management set changes; an empty field is left as it is.
 type WorkPackageChange struct {
-	Subject, Status, Project, Description string
+	Subject, Status, Project, Description, Brief string
 }
 
 // SetWorkPackage applies the change, naming the status and project as people do, and
@@ -237,7 +237,7 @@ func SetWorkPackage(id string, c WorkPackageChange) (*Ticket, bool, error) {
 		return nil, false, err
 	}
 	if c == (WorkPackageChange{}) {
-		return nil, false, errors.New("nothing to change: give --subject, --status, --project or --description")
+		return nil, false, errors.New("nothing to change: give --subject, --status, --project, --description or --brief")
 	}
 	body := map[string]any{}
 	links := map[string]any{}
@@ -266,11 +266,24 @@ func SetWorkPackage(id string, c WorkPackageChange) (*Ticket, bool, error) {
 	}
 	var current struct {
 		LockVersion int `json:"lockVersion"`
+		Links       struct {
+			Schema struct {
+				Href string `json:"href"`
+			} `json:"schema"`
+		} `json:"_links"`
 	}
 	if err := openProject("GET", "/work_packages/"+id, nil, &current); err != nil {
 		return nil, false, err
 	}
 	body["lockVersion"] = current.LockVersion
+	// The Brief field is a custom field whose API name the work package's schema gives.
+	if b := strings.TrimSpace(c.Brief); b != "" {
+		field, err := briefField(current.Links.Schema.Href)
+		if err != nil {
+			return nil, false, err
+		}
+		body[field] = map[string]string{"format": "markdown", "raw": b}
+	}
 	var wp workPackage
 	if err := openProject("PATCH", "/work_packages/"+id, body, &wp); err != nil {
 		return nil, false, err

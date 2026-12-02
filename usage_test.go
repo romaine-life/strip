@@ -1,6 +1,7 @@
 package strip
 
 import (
+	"strings"
 	"testing"
 	"time"
 )
@@ -20,14 +21,14 @@ func TestUsageLineShowsContextCostAndTheAccount(t *testing.T) {
 	// The subscription had a 5-hour window until Ultra dropped it (SES-251): its absence is said.
 	noFiveHour := "#[fg=#8A9199]" + fiveHourIcon + " ∞#[fg=default] · "
 	want := contextIcon + " 105k/1M · $0.97 │ " + noFiveHour + week
-	if got := UsageLine(u, &l, now); got != want {
+	if got := UsageLine(u, &l, nil, now); got != want {
 		t.Fatalf("got  %q\nwant %q", got, want)
 	}
 	u.Compactions = 2
-	if got := UsageLine(u, nil, now); got != contextIcon+" 105k/1M · "+compactedIcon+" 2 · $0.97" {
+	if got := UsageLine(u, nil, nil, now); got != contextIcon+" 105k/1M · "+compactedIcon+" 2 · $0.97" {
 		t.Fatalf("with no account reading: %q", got)
 	}
-	if got := UsageLine(nil, &l, now); got != noFiveHour+week {
+	if got := UsageLine(nil, &l, nil, now); got != noFiveHour+week {
 		t.Fatalf("with no usage of its own: %q", got)
 	}
 }
@@ -41,12 +42,12 @@ func TestUsageLineColoursAndResets(t *testing.T) {
 		SevenDay: &Window{Utilization: 30, ResetsAt: now.Add(72 * time.Hour)},
 	}
 	want := "#[fg=#FFB454]" + fiveHourIcon + " 85%#[fg=default] #[fg=#8A9199]2pm#[fg=default] · " + weekIcon + " 30% #[fg=#8A9199]Tue 12pm#[fg=default]"
-	if got := UsageLine(nil, &l, now); got != want {
+	if got := UsageLine(nil, &l, nil, now); got != want {
 		t.Fatalf("got  %q\nwant %q", got, want)
 	}
 	l.FiveHour.Utilization = 12
 	l.FiveHour.ResetsAt = now.Add(90 * time.Minute)
-	if got := UsageLine(nil, &l, now); got != fiveHourIcon+" 12% #[fg=#8A9199]1:30pm#[fg=default] · "+weekIcon+" 30% #[fg=#8A9199]Tue 12pm#[fg=default]" {
+	if got := UsageLine(nil, &l, nil, now); got != fiveHourIcon+" 12% #[fg=#8A9199]1:30pm#[fg=default] · "+weekIcon+" 30% #[fg=#8A9199]Tue 12pm#[fg=default]" {
 		t.Fatalf("%q", got)
 	}
 }
@@ -59,7 +60,7 @@ func TestAWindowPastItsResetIsDue(t *testing.T) {
 	if !l.Due(now) {
 		t.Fatal("a reading past its reset isn't due")
 	}
-	if got := UsageLine(nil, &l, now); got != "#[fg=#8A9199]"+fiveHourIcon+" ∞#[fg=default]" {
+	if got := UsageLine(nil, &l, nil, now); got != "#[fg=#8A9199]"+fiveHourIcon+" ∞#[fg=default]" {
 		t.Fatalf("a window past its reset was drawn: %q", got)
 	}
 	if l.Due(now.Add(-120 * time.Hour)) {
@@ -104,7 +105,43 @@ func TestCostCarriesAcrossClaudeProcesses(t *testing.T) {
 	if held.TotalUSD() != 3.1 || held.CostUSD != 0.1 {
 		t.Fatalf("%+v: total %v", *held, held.TotalUSD())
 	}
-	if got := UsageLine(&Usage{ContextTokens: 1, ContextWindow: 1000, CostUSD: 0.5, PriorUSD: 2.5}, nil, time.Now()); got != contextIcon+" 1/1k · $3.00" {
+	if got := UsageLine(&Usage{ContextTokens: 1, ContextWindow: 1000, CostUSD: 0.5, PriorUSD: 2.5}, nil, nil, time.Now()); got != contextIcon+" 1/1k · $3.00" {
 		t.Fatalf("%q", got)
+	}
+}
+
+func TestTheBalanceShowsOnlyOnAnAPIKeyConversation(t *testing.T) {
+	now := time.Now()
+	b := &Balance{Cents: 4321, Currency: "USD", Observed: now.Unix()}
+	sub := &Usage{ContextTokens: 1, ContextWindow: 1000, CostUSD: 0.5}
+	if got := UsageLine(sub, nil, b, now); strings.Contains(got, keyIcon) {
+		t.Fatalf("a subscription conversation shows the key: %q", got)
+	}
+	key := *sub
+	key.APIKey = true
+	want := contextIcon + " 1/1k · $0.50 │ #[range=user|balance]" + keyIcon + " $43.21#[norange]"
+	if got := UsageLine(&key, nil, b, now); got != want {
+		t.Fatalf("got %q, want %q", got, want)
+	}
+}
+
+func TestTheBalancePartSaysHowItStands(t *testing.T) {
+	now := time.Now().Unix()
+	for _, c := range []struct {
+		b    *Balance
+		want string
+	}{
+		{nil, keyIcon + " #[fg=#8A9199]—#[fg=default]"},
+		{&Balance{SignedOut: true}, keyIcon + " #[fg=#FFB454]sign in#[fg=default]"},
+		{&Balance{Cents: 0, Observed: now}, keyIcon + " #[fg=#F07178]$0.00#[fg=default]"},
+		{&Balance{Cents: 950, Observed: now}, keyIcon + " #[fg=#FFB454]$9.50#[fg=default]"},
+		{&Balance{Cents: 950, AutoReload: true, Observed: now}, keyIcon + " $9.50"},
+		{&Balance{Cents: 123456, Currency: "EUR", Observed: now}, keyIcon + " 1234.56 EUR"},
+		{&Balance{Cents: -5, Observed: now}, keyIcon + " #[fg=#F07178]-$0.05#[fg=default]"},
+	} {
+		want := "#[range=user|balance]" + c.want + "#[norange]"
+		if got := BalanceLine(c.b); got != want {
+			t.Errorf("%+v: got %q, want %q", c.b, got, want)
+		}
 	}
 }

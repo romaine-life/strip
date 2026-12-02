@@ -20,6 +20,9 @@ type Usage struct {
 	Process       string  `json:"process,omitempty"`
 	PriorUSD      float64 `json:"priorUSD,omitempty"`
 	Observed      int64   `json:"observed"`
+	// APIKey says the conversation's claude bills to the Anthropic API key, so its strip
+	// shows the key's balance (SES-397).
+	APIKey bool `json:"apiKey,omitempty"`
 }
 
 // TotalUSD is what the conversation has cost, every claude process of it.
@@ -36,6 +39,8 @@ type Report struct {
 	Process       string          `json:"process,omitempty"`
 	RateLimits    json.RawMessage `json:"rateLimits,omitempty"`
 	ObservedAt    time.Time       `json:"observedAt"`
+	// APIKey says the claude bills to the Anthropic API key (SES-397).
+	APIKey bool `json:"apiKey,omitempty"`
 }
 
 // HasLimits says whether the report carries the account's limits.
@@ -98,6 +103,63 @@ func (l Limits) windows() []struct {
 	}{{fiveHourIcon, l.FiveHour}, {weekIcon, l.SevenDay}}
 }
 
+// Balance is the prepaid credit left on the Anthropic API key's Console organization
+// (SES-397), from strip-owner's newest reading, never the conversation's records. Anthropic
+// gives it only to a signed-in Console session, so strip-owner reads it with a Chrome
+// profile of its own. SignedOut says that sign-in is gone; Failed is why the newest read
+// didn't land, when it didn't, and the amount is then the last one read.
+type Balance struct {
+	Cents      int64  `json:"cents"`
+	Currency   string `json:"currency"`
+	AutoReload bool   `json:"autoReload,omitempty"`
+	Observed   int64  `json:"observed"`
+	SignedOut  bool   `json:"signedOut,omitempty"`
+	Failed     string `json:"failed,omitempty"`
+}
+
+// BalanceRange is the strip's range for the balance part, which opens its view.
+const BalanceRange = "balance"
+
+// keyIcon marks the API key's balance on the strip (SES-397).
+const keyIcon = "\U0001F511"
+
+// balanceLow is the balance, in cents, the strip draws in amber.
+const balanceLow = 1000
+
+// Amount is the balance as money: $12.34, or the amount and its currency for another.
+func (b Balance) Amount() string {
+	cents := b.Cents
+	sign := ""
+	if cents < 0 {
+		sign, cents = "-", -cents
+	}
+	text := fmt.Sprintf("%s%d.%02d", sign, cents/100, cents%100)
+	if b.Currency == "" || strings.EqualFold(b.Currency, "USD") {
+		return strings.Replace(text, sign, sign+"$", 1)
+	}
+	return text + " " + strings.ToUpper(b.Currency)
+}
+
+// BalanceLine is the balance part: the key, then what is left, red at nothing and amber
+// when low without auto-reload; "sign in" when the Console sign-in is gone, and a dim dash
+// before a first reading. A click on it opens its view.
+func BalanceLine(b *Balance) string {
+	text := keyIcon + " #[fg=" + usageDim + "]—#[fg=default]"
+	switch {
+	case b == nil:
+	case b.SignedOut:
+		text = keyIcon + " #[fg=" + usageLow + "]sign in#[fg=default]"
+	case b.Observed == 0:
+	case b.Cents <= 0:
+		text = keyIcon + " #[fg=" + usageFull + "]" + b.Amount() + "#[fg=default]"
+	case b.Cents < balanceLow && !b.AutoReload:
+		text = keyIcon + " #[fg=" + usageLow + "]" + b.Amount() + "#[fg=default]"
+	default:
+		text = keyIcon + " " + b.Amount()
+	}
+	return "#[range=user|" + BalanceRange + "]" + text + "#[norange]"
+}
+
 // Due says whether the reading no longer says how the account stands: it has no window,
 // or one has started again since.
 func (l Limits) Due(now time.Time) bool {
@@ -129,12 +191,12 @@ const (
 	weekIcon      = "\U0001F4C5" // calendar: the weekly limit (ATC-152)
 )
 
-// UsageLine is the strip's usage part: the conversation's context and cost, then the
-// account's windows, each with how much is used and when it starts again. A window whose
+// UsageLine is the strip's usage part: the conversation's context and cost, the API key's
+// balance when the conversation bills to it (SES-397), then the account's windows, each with how much is used and when it starts again. A window whose
 // reset has passed is left out, since its reading no longer holds. A reading with no
 // 5-hour window says so, since the account had one until Anthropic dropped it for Ultra
 // (SES-251). It is style and fixed text, so tmux draws it as it is.
-func UsageLine(u *Usage, l *Limits, now time.Time) string {
+func UsageLine(u *Usage, l *Limits, b *Balance, now time.Time) string {
 	var groups []string
 	if u != nil && u.ContextWindow > 0 {
 		parts := []string{contextIcon + " " + compactTokens(u.ContextTokens) + "/" + compactTokens(u.ContextWindow)}
@@ -143,6 +205,9 @@ func UsageLine(u *Usage, l *Limits, now time.Time) string {
 		}
 		parts = append(parts, fmt.Sprintf("$%.2f", u.TotalUSD()))
 		groups = append(groups, strings.Join(parts, " · "))
+	}
+	if u != nil && u.APIKey {
+		groups = append(groups, BalanceLine(b))
 	}
 	if l != nil {
 		var parts []string

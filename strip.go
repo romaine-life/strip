@@ -74,6 +74,9 @@ type Model struct {
 	// CI is Forgejo's CI load, from strip-owner's newest reading, never the conversation's
 	// records (AGT-43).
 	CI *records.CILoad
+	// Balance is the API key's prepaid credit, from strip-owner's newest reading, never the
+	// conversation's records (SES-397).
+	Balance *Balance
 }
 type Store struct{ Home, Session, Agent string }
 
@@ -330,7 +333,7 @@ func (m Model) Parts(offline bool) Parts {
 	if extra > 2 {
 		more = fmt.Sprintf("+%d ›", extra-2)
 	}
-	return Parts{who, m.PlanLine(), prLabel, prColour, ticketLabel, more, m.FollowUpLine(), m.ReviewLine(), m.AgentLine(), UsageLine(m.Usage, m.Limits, time.Now()), CILine(m.CI, time.Now(), offline), inHand != nil, m.Focus.Ticket != ""}
+	return Parts{who, m.PlanLine(), prLabel, prColour, ticketLabel, more, m.FollowUpLine(), m.ReviewLine(), m.AgentLine(), UsageLine(m.Usage, m.Limits, m.Balance, time.Now()), CILine(m.CI, time.Now(), offline), inHand != nil, m.Focus.Ticket != ""}
 }
 
 func (s Store) Set(fields map[string]string, ticket *Ticket) error {

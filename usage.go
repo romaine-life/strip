@@ -23,6 +23,21 @@ type Usage struct {
 	// APIKey says the conversation's claude bills to the Anthropic API key, so its strip
 	// shows the key's balance (SES-397).
 	APIKey bool `json:"apiKey,omitempty"`
+	// Account is who the conversation's claude is signed in as (ATC-252).
+	Account *Account `json:"account,omitempty"`
+}
+
+// Account is who a claude is signed in as and how it bills, as its startup handshake
+// (initialize) names it (ATC-252): on the subscription, the email, organization and plan;
+// on an API key, where the key comes from (apiKeySource), which on the subscription is
+// empty. The side panel's usage view shows it.
+type Account struct {
+	Email            string `json:"email,omitempty"`
+	Organization     string `json:"organization,omitempty"`
+	SubscriptionType string `json:"subscriptionType,omitempty"`
+	APIKeySource     string `json:"apiKeySource,omitempty"`
+	TokenSource      string `json:"tokenSource,omitempty"`
+	APIProvider      string `json:"apiProvider,omitempty"`
 }
 
 // TotalUSD is what the conversation has cost, every claude process of it.
@@ -41,6 +56,8 @@ type Report struct {
 	ObservedAt    time.Time       `json:"observedAt"`
 	// APIKey says the claude bills to the Anthropic API key (SES-397).
 	APIKey bool `json:"apiKey,omitempty"`
+	// Account is who the claude is signed in as, from its handshake (ATC-252).
+	Account *Account `json:"account,omitempty"`
 }
 
 // HasLimits says whether the report carries the account's limits.
@@ -115,6 +132,16 @@ type Balance struct {
 	Observed   int64  `json:"observed"`
 	SignedOut  bool   `json:"signedOut,omitempty"`
 	Failed     string `json:"failed,omitempty"`
+}
+
+// UsageRange is the strip's range for the usage part, but for the balance, which has its
+// own: a click on it opens the usage view, with the account, its billing and its limits
+// (ATC-252).
+const UsageRange = "usage"
+
+// inUsageRange puts a group of the usage part in UsageRange.
+func inUsageRange(text string) string {
+	return "#[range=user|" + UsageRange + "]" + text + "#[norange]"
 }
 
 // BalanceRange is the strip's range for the balance part, which opens its view.
@@ -195,7 +222,8 @@ const (
 // balance when the conversation bills to it (SES-397), then the account's windows, each with how much is used and when it starts again. A window whose
 // reset has passed is left out, since its reading no longer holds. A reading with no
 // 5-hour window says so, since the account had one until Anthropic dropped it for Ultra
-// (SES-251). It is style and fixed text, so tmux draws it as it is.
+// (SES-251). It is style and fixed text, so tmux draws it as it is. Each group but the
+// balance is in UsageRange, so a click on it opens the usage view (ATC-252).
 func UsageLine(u *Usage, l *Limits, b *Balance, now time.Time) string {
 	var groups []string
 	if u != nil && u.ContextWindow > 0 {
@@ -204,7 +232,7 @@ func UsageLine(u *Usage, l *Limits, b *Balance, now time.Time) string {
 			parts = append(parts, fmt.Sprintf("%s %d", compactedIcon, u.Compactions))
 		}
 		parts = append(parts, fmt.Sprintf("$%.2f", u.TotalUSD()))
-		groups = append(groups, strings.Join(parts, " · "))
+		groups = append(groups, inUsageRange(strings.Join(parts, " · ")))
 	}
 	if u != nil && u.APIKey {
 		groups = append(groups, BalanceLine(b))
@@ -231,7 +259,7 @@ func UsageLine(u *Usage, l *Limits, b *Balance, now time.Time) string {
 			parts = append(parts, text)
 		}
 		if len(parts) > 0 {
-			groups = append(groups, strings.Join(parts, " · "))
+			groups = append(groups, inUsageRange(strings.Join(parts, " · ")))
 		}
 	}
 	return strings.Join(groups, " │ ")

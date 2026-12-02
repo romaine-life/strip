@@ -157,7 +157,7 @@ func Legend() []LegendSection {
 			{waitIcons["monitor"], "monitor", "a monitor"},
 		}},
 		{"usage", []LegendEntry{
-			{contextIcon, "context", "the context claude holds, of its window; the conversation's cost follows"},
+			{contextIcon, "context", "the context claude holds, of its window; the conversation's cost follows; a click on the usage opens the account, how it bills and its limits"},
 			{compactedIcon, "compacted", "times the context compacted"},
 			{fiveHourIcon, "5h-limit", "the account's 5-hour limit, how much is used and when it starts again; ∞ when the account has none"},
 			{weekIcon, "weekly-limit", "the account's weekly limit, how much is used and when it starts again"},

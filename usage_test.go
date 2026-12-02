@@ -20,15 +20,16 @@ func TestUsageLineShowsContextCostAndTheAccount(t *testing.T) {
 	week := "#[fg=#F07178]" + weekIcon + " 100%#[fg=default] #[fg=#8A9199]Wed 7:59am#[fg=default]"
 	// The subscription had a 5-hour window until Ultra dropped it (SES-251): its absence is said.
 	noFiveHour := "#[fg=#8A9199]" + fiveHourIcon + " ∞#[fg=default] · "
-	want := contextIcon + " 105k/1M · $0.97 │ " + noFiveHour + week
+	// Each group is the usage range, which opens the usage view on a click (ATC-252).
+	want := "#[range=user|usage]" + contextIcon + " 105k/1M · $0.97#[norange] │ #[range=user|usage]" + noFiveHour + week + "#[norange]"
 	if got := UsageLine(u, &l, nil, now); got != want {
 		t.Fatalf("got  %q\nwant %q", got, want)
 	}
 	u.Compactions = 2
-	if got := UsageLine(u, nil, nil, now); got != contextIcon+" 105k/1M · "+compactedIcon+" 2 · $0.97" {
+	if got := UsageLine(u, nil, nil, now); got != inUsageRange(contextIcon+" 105k/1M · "+compactedIcon+" 2 · $0.97") {
 		t.Fatalf("with no account reading: %q", got)
 	}
-	if got := UsageLine(nil, &l, nil, now); got != noFiveHour+week {
+	if got := UsageLine(nil, &l, nil, now); got != inUsageRange(noFiveHour+week) {
 		t.Fatalf("with no usage of its own: %q", got)
 	}
 }
@@ -41,13 +42,13 @@ func TestUsageLineColoursAndResets(t *testing.T) {
 		FiveHour: &Window{Utilization: 84.6, ResetsAt: now.Add(2 * time.Hour)},
 		SevenDay: &Window{Utilization: 30, ResetsAt: now.Add(72 * time.Hour)},
 	}
-	want := "#[fg=#FFB454]" + fiveHourIcon + " 85%#[fg=default] #[fg=#8A9199]2pm#[fg=default] · " + weekIcon + " 30% #[fg=#8A9199]Tue 12pm#[fg=default]"
+	want := inUsageRange("#[fg=#FFB454]" + fiveHourIcon + " 85%#[fg=default] #[fg=#8A9199]2pm#[fg=default] · " + weekIcon + " 30% #[fg=#8A9199]Tue 12pm#[fg=default]")
 	if got := UsageLine(nil, &l, nil, now); got != want {
 		t.Fatalf("got  %q\nwant %q", got, want)
 	}
 	l.FiveHour.Utilization = 12
 	l.FiveHour.ResetsAt = now.Add(90 * time.Minute)
-	if got := UsageLine(nil, &l, nil, now); got != fiveHourIcon+" 12% #[fg=#8A9199]1:30pm#[fg=default] · "+weekIcon+" 30% #[fg=#8A9199]Tue 12pm#[fg=default]" {
+	if got := UsageLine(nil, &l, nil, now); got != inUsageRange(fiveHourIcon+" 12% #[fg=#8A9199]1:30pm#[fg=default] · "+weekIcon+" 30% #[fg=#8A9199]Tue 12pm#[fg=default]") {
 		t.Fatalf("%q", got)
 	}
 }
@@ -60,7 +61,7 @@ func TestAWindowPastItsResetIsDue(t *testing.T) {
 	if !l.Due(now) {
 		t.Fatal("a reading past its reset isn't due")
 	}
-	if got := UsageLine(nil, &l, nil, now); got != "#[fg=#8A9199]"+fiveHourIcon+" ∞#[fg=default]" {
+	if got := UsageLine(nil, &l, nil, now); got != inUsageRange("#[fg=#8A9199]"+fiveHourIcon+" ∞#[fg=default]") {
 		t.Fatalf("a window past its reset was drawn: %q", got)
 	}
 	if l.Due(now.Add(-120 * time.Hour)) {
@@ -105,7 +106,7 @@ func TestCostCarriesAcrossClaudeProcesses(t *testing.T) {
 	if held.TotalUSD() != 3.1 || held.CostUSD != 0.1 {
 		t.Fatalf("%+v: total %v", *held, held.TotalUSD())
 	}
-	if got := UsageLine(&Usage{ContextTokens: 1, ContextWindow: 1000, CostUSD: 0.5, PriorUSD: 2.5}, nil, nil, time.Now()); got != contextIcon+" 1/1k · $3.00" {
+	if got := UsageLine(&Usage{ContextTokens: 1, ContextWindow: 1000, CostUSD: 0.5, PriorUSD: 2.5}, nil, nil, time.Now()); got != inUsageRange(contextIcon+" 1/1k · $3.00") {
 		t.Fatalf("%q", got)
 	}
 }
@@ -119,7 +120,7 @@ func TestTheBalanceShowsOnlyOnAnAPIKeyConversation(t *testing.T) {
 	}
 	key := *sub
 	key.APIKey = true
-	want := contextIcon + " 1/1k · $0.50 │ #[range=user|balance]" + keyIcon + " $43.21#[norange]"
+	want := inUsageRange(contextIcon+" 1/1k · $0.50") + " │ #[range=user|balance]" + keyIcon + " $43.21#[norange]"
 	if got := UsageLine(&key, nil, b, now); got != want {
 		t.Fatalf("got %q, want %q", got, want)
 	}

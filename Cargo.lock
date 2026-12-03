@@ -344,6 +344,25 @@ dependencies = [
 ]
 
 [[package]]
+name = "gopath"
+version = "0.1.0"
+source = "git+https://forgejo.romaine.life/romaine-life/gopath?tag=v0.1.1#762cae1d087b1cdc41b8edc06023f3989fd0fae1"
+dependencies = [
+ "gostrings 0.1.0 (git+https://forgejo.romaine.life/romaine-life/gostrings?tag=v0.1.0)",
+ "windows-sys 0.61.2",
+]
+
+[[package]]
+name = "gostrings"
+version = "0.1.0"
+source = "git+https://forgejo.romaine.life/romaine-life/gostrings?tag=v0.1.0#7be406021a488db0c40a2eedde6be94d8fadd4ea"
+
+[[package]]
+name = "gostrings"
+version = "0.1.0"
+source = "git+https://forgejo.romaine.life/romaine-life/gostrings?tag=v0.1.1#6e5dfa503e7530e1faa2f9a05cd5c849ee80715a"
+
+[[package]]
 name = "gotime"
 version = "0.1.0"
 source = "git+https://forgejo.romaine.life/romaine-life/gotime?tag=v0.1.0#7cf4f2a2d1b68b727304831c3c9d65e0103ecba5"
@@ -1143,6 +1162,8 @@ version = "0.1.0"
 dependencies = [
  "auth-client",
  "gojson",
+ "gopath",
+ "gostrings 0.1.0 (git+https://forgejo.romaine.life/romaine-life/gostrings?tag=v0.1.1)",
  "gotime",
  "jiff",
  "libc",

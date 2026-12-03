@@ -49,3 +49,52 @@ A library: the `release-module` topic in
 tags each merge that changes the code, and every fleet repository whose `go.mod` requires it
 gets a take-up. Forgejo pushes it to its public GitHub copy, which `proxy.golang.org` serves to
 builds outside CI.
+
+## Rust
+
+The same package as a Rust crate, in `rust/` beside the Go
+([ATT-101](https://openproject.home.romaine.life/wp/ATT-101)): the state's types with the same
+JSON, read and written through [gojson](https://forgejo.romaine.life/romaine-life/gojson), so Go
+and Rust tools share a conversation's records; the strip's parts byte for byte; the store's
+updates through [strip-protocol](https://forgejo.romaine.life/romaine-life/strip-protocol)'s call;
+the OpenProject calls; and `haiku`, the Go's `strip/haiku`, as the module `strip::haiku`. The Go
+stays until its last Go user has converted.
+
+```toml
+strip = { git = "https://forgejo.romaine.life/romaine-life/strip", tag = "<the latest release tag>" }
+```
+
+```rust
+let (ticket, closed) = strip::work_package_status("AHT-258")?;
+let m = strip::Store::new(home, session, "claude").load();
+let parts = m.parts(false);
+```
+
+`cargo test` runs the Go's tests carried over, on a strip-owner server in the test's own process
+(strip-store's crate). The comparison with the Go runs both on the same cases and fails on any
+difference it doesn't explain:
+
+```text
+mkdir cmp
+CMP_DIR=$PWD/cmp go test -run '^TestCompare$' .
+CMP_DIR=$PWD/cmp cargo test --lib compare::compare -- --nocapture
+```
+
+The store over strip-owner's socket, each way, on scratch stores and sockets under `cmp` (state
+folders relative to it, short enough for a socket's path; the client leaves itself no strip-owner
+to start):
+
+```text
+CMP_DIR=$PWD/cmp CMP_SERVE=gs go test -run '^TestCompareServe$' .        # Go servers, in the background
+CMP_DIR=$PWD/cmp CMP_CLIENT=gs cargo test --lib compare::compare_client  # then touch cmp/gs/stop
+CMP_DIR=$PWD/cmp CMP_SERVE=rs cargo test --lib compare::compare_serve    # Rust servers, in the background
+CMP_DIR=$PWD/cmp CMP_CLIENT=rs go test -run '^TestCompareClient$' .      # then touch cmp/rs/stop
+CMP_DIR=$PWD/cmp cargo test --lib compare::compare -- --nocapture        # takes client-go.jsonl in
+```
+
+Known differences: a plan step written as `null` in a record (no tool writes one) is written
+back as `[]`, read the same either way; `%q` and case-insensitive matching follow Go's
+Unicode 15 tables for every character the strip's inputs hold, Rust's newer ones elsewhere; two
+OpenProject projects whose names differ only in case keep OpenProject's order, where Go's
+unstable sort may swap them; a Haiku run that can't start is worded as Go's `exec` words the
+missing program, but not every other start failure byte for byte.

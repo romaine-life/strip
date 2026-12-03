@@ -1,0 +1,41 @@
+[package]
+name = "strip"
+version = "0.1.0"
+edition = "2024"
+description = "What tmux's conversation footer shows, built from the records strip-owner holds, in Rust as the Go package strip is: the strip, its card and panel's records, and the work-package calls behind them (ATT-101)"
+license = "MIT"
+repository = "https://forgejo.romaine.life/romaine-life/strip"
+publish = false
+
+[lib]
+name = "strip"
+
+[dependencies]
+# The records and the call to strip-owner.
+strip-protocol = { git = "https://forgejo.romaine.life/romaine-life/strip-protocol", tag = "v0.1.8" }
+# Go's encoding/json, byte for byte: the strip's state is shared with Go programs.
+gojson = { git = "https://forgejo.romaine.life/romaine-life/gojson", tag = "v0.1.0" }
+# Go's time.Time: limits' resets, a report's reading and comments' stamps.
+gotime = { git = "https://forgejo.romaine.life/romaine-life/gotime", tag = "v0.1.0" }
+# The home OpenProject's address and this machine's token for it.
+auth-client = { git = "https://forgejo.romaine.life/romaine-life/auth-client", tag = "v0.1.5" }
+# Every call that leaves the machine; the tag auth-client takes, so the two share one client.
+netclient = { git = "https://forgejo.romaine.life/romaine-life/netclient", tag = "v0.1.4" }
+# What a conversation's transcript says.
+transcript = { git = "https://forgejo.romaine.life/romaine-life/transcript", tag = "v0.1.2" }
+serde = { version = "1.0.229", features = ["derive"] }
+# The bodies sent to OpenProject, as Go's map[string]any; gojson writes them as Go does.
+serde_json = "1"
+# The local zone's offset at an instant, as strip-protocol reads Go's time.Local.
+jiff = "0.2.38"
+regex = "1"
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Threading"] }
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+# A strip-owner server in the test's own process, as the Go's tests run one.
+strip-store = { git = "https://forgejo.romaine.life/romaine-life/strip-store", tag = "v0.1.11" }

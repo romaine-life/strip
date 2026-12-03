@@ -135,3 +135,38 @@ func TestTheStripShowsWhatTheSessionWaitsOn(t *testing.T) {
 		t.Fatalf("a command with no description is named %q", got)
 	}
 }
+
+// A worker window the session opened (ATC-256) is an agent with an agent's icon, from its
+// WindowStart until its WindowStop: a turn's end, a new claude process and the claude
+// ending all leave it, since no hook of Claude Code's knows of it.
+func TestAWorkerWindowRunsUntilItsOwnStop(t *testing.T) {
+	var m Model
+	m.HearAgent(AgentHook{Event: "SubagentStart", AgentID: "a1"}, time.Unix(1000, 0))
+	if !m.HearAgent(AgentHook{Event: "WindowStart", AgentID: "s1", Description: "rust-logline-magnet"}, time.Unix(2000, 0)) {
+		t.Fatal("a worker window's start changed nothing")
+	}
+	want := Agent{ID: "s1", Kind: WindowKind, Description: "rust-logline-magnet", Started: 2000, Icon: 1}
+	if len(m.Agents) != 2 || m.Agents[1] != want {
+		t.Fatalf("%+v", m.Agents)
+	}
+	if got, wantLine := m.AgentLine(), "#[range=user|agents]"+agentIcons[0]+" "+agentIcons[1]+"#[norange]"; got != wantLine {
+		t.Fatalf("got %q, want %q", got, wantLine)
+	}
+	if m.HearAgent(AgentHook{Event: "WindowStart", AgentID: "s1", Description: "again"}, time.Unix(3000, 0)) {
+		t.Fatal("a start heard twice counted twice")
+	}
+	for _, h := range []AgentHook{
+		{Event: "Stop"},
+		{Event: "SubagentStop", AgentID: "s1"},
+		{Event: "SessionStart", Source: "resume"},
+		{Event: "SessionEnd"},
+	} {
+		m.HearAgent(h, time.Unix(4000, 0))
+		if len(m.Agents) != 1 || m.Agents[0] != want {
+			t.Fatalf("after %s: %+v", h.Event, m.Agents)
+		}
+	}
+	if !m.HearAgent(AgentHook{Event: "WindowStop", AgentID: "s1"}, time.Unix(5000, 0)) || m.Agents != nil {
+		t.Fatalf("%+v", m.Agents)
+	}
+}

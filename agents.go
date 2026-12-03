@@ -7,10 +7,12 @@ import (
 )
 
 // Agent is something of the conversation's running now in the background: a subagent
-// (AGT-7), or a shell command or monitor the session waits on (NAT-1).
+// (AGT-7), a worker window it opened (ATC-256), or a shell command or monitor the session
+// waits on (NAT-1).
 type Agent struct {
 	ID string `json:"id"`
-	// Kind is "" for a subagent, else the task type Claude names it by, "shell" or "monitor".
+	// Kind is "" for a subagent, WindowKind for a worker window, else the task type Claude
+	// names it by, "shell" or "monitor".
 	Kind        string `json:"kind,omitempty"`
 	Type        string `json:"type,omitempty"`
 	Description string `json:"description,omitempty"`
@@ -25,11 +27,17 @@ type Agent struct {
 // background task still running: an agent stopped early (TaskStop) gets no
 // SubagentStop, so the list is what puts that right. SessionStart and SessionEnd mark a
 // claude process that has none.
+//
+// WindowStart and WindowStop are at-claude's, not Claude Code's: a worker window the
+// session opened started, or went away once it and the session agreed its work was done
+// (ATC-256). AgentID is the window's session and Description its name. No hook of
+// Claude Code's knows of a worker window, so nothing else adds or removes one.
 type AgentHook struct {
 	Event           string           `json:"hook_event_name"`
 	AgentID         string           `json:"agent_id"`
 	AgentType       string           `json:"agent_type"`
 	Source          string           `json:"source"`
+	Description     string           `json:"description,omitempty"`
 	BackgroundTasks []BackgroundTask `json:"background_tasks"`
 }
 
@@ -47,6 +55,20 @@ type BackgroundTask struct {
 // of only as a turn ends: a laptop for a shell command, as at-claude's tool calls have
 // it, and a satellite dish for a monitor.
 var waitIcons = map[string]string{"shell": "\U0001F4BB", "monitor": "\U0001F4E1"}
+
+// WindowKind is the Kind of a worker window the session opened: an at-claude session of
+// its own in the agents tmux session that reports to this one (ATC-256). It is an agent,
+// with an agent's icon, that only WindowStart and WindowStop add and remove.
+const WindowKind = "window"
+
+// hasIcon says an agent takes one of agentIcons: a subagent or a worker window.
+func hasIcon(a Agent) bool { return a.Kind == "" || a.Kind == WindowKind }
+
+// workerWindows are the worker windows among agents. They outlive a turn's end and a new or
+// ended claude process alike, since the window runs on its own: its WindowStop removes it.
+func workerWindows(agents []Agent) []Agent {
+	return slices.DeleteFunc(slices.Clone(agents), func(a Agent) bool { return a.Kind != WindowKind })
+}
 
 // AgentsRange is the tmux range a click on the agents' icons reports.
 const AgentsRange = "agents"
@@ -70,13 +92,13 @@ func AgentIcon(a Agent) string {
 // addAgent starts a running agent on the first icon no other running agent has, so two
 // running together never share one until every icon is taken.
 func (m *Model) addAgent(a Agent) {
-	if a.Kind != "" {
+	if !hasIcon(a) {
 		m.Agents = append(m.Agents, a)
 		return
 	}
 	used := map[int]bool{}
 	for _, held := range m.Agents {
-		if held.Kind == "" {
+		if hasIcon(held) {
 			used[held.Icon%len(agentIcons)] = true
 		}
 	}
@@ -99,7 +121,13 @@ func (m *Model) HearAgent(h AgentHook, now time.Time) bool {
 			m.addAgent(Agent{ID: h.AgentID, Type: h.AgentType, Started: now.Unix()})
 		}
 	case "SubagentStop":
-		m.Agents = slices.DeleteFunc(m.Agents, func(a Agent) bool { return a.ID == h.AgentID })
+		m.Agents = slices.DeleteFunc(m.Agents, func(a Agent) bool { return a.ID == h.AgentID && a.Kind != WindowKind })
+	case "WindowStart":
+		if h.AgentID != "" && !slices.ContainsFunc(m.Agents, func(a Agent) bool { return a.ID == h.AgentID }) {
+			m.addAgent(Agent{ID: h.AgentID, Kind: WindowKind, Description: h.Description, Started: now.Unix()})
+		}
+	case "WindowStop":
+		m.Agents = slices.DeleteFunc(m.Agents, func(a Agent) bool { return a.ID == h.AgentID && a.Kind == WindowKind })
 	case "Stop":
 		running := map[string]BackgroundTask{}
 		for _, t := range h.BackgroundTasks {
@@ -109,6 +137,10 @@ func (m *Model) HearAgent(h AgentHook, now time.Time) bool {
 		}
 		kept := m.Agents[:0:0]
 		for _, a := range m.Agents {
+			if a.Kind == WindowKind {
+				kept = append(kept, a)
+				continue
+			}
 			if t, ok := running[a.ID]; ok {
 				a.Description = t.Description
 				if t.AgentType != "" {
@@ -130,12 +162,12 @@ func (m *Model) HearAgent(h AgentHook, now time.Time) bool {
 		}
 	case "SessionStart":
 		// A new claude process, started or resumed, has no agents yet; /clear and
-		// compaction keep the process and its agents.
+		// compaction keep the process and its agents. Worker windows run on their own.
 		if h.Source == "startup" || h.Source == "resume" {
-			m.Agents = nil
+			m.Agents = workerWindows(m.Agents)
 		}
 	case "SessionEnd":
-		m.Agents = nil
+		m.Agents = workerWindows(m.Agents)
 	}
 	if len(m.Agents) == 0 {
 		m.Agents = nil

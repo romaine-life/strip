@@ -2,7 +2,6 @@
 
 use std::collections::{HashMap, HashSet};
 
-use crate::agents::{AGENT_ICONS, wait_icon};
 use crate::ci::*;
 use crate::followup::{FOLLOW_UP_CLOSED, FOLLOW_UP_SPAWNED, FOLLOW_UP_WAITING};
 use crate::icons::*;
@@ -34,7 +33,6 @@ fn legend_lists_every_icon() {
     }
     let mut drawn: Vec<&str> = STATE_ICONS.iter().map(|(_, i)| *i).collect();
     drawn.extend(STEPS.iter().map(|s| step_icon(s).unwrap()));
-    drawn.extend([wait_icon("shell").unwrap(), wait_icon("monitor").unwrap()]);
     drawn.extend([
         WHO_ICON,
         PR_ICON,
@@ -100,9 +98,6 @@ fn icons_are_emoji_not_font_glyphs() {
         for e in &section.icons {
             all.push(format!("{}/{} {}", section.name, e.name, e.icon));
         }
-    }
-    for icon in AGENT_ICONS {
-        all.push(format!("agent {icon}"));
     }
     for entry in all {
         for r in entry.chars() {

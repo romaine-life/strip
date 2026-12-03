@@ -8,7 +8,6 @@ use strip_protocol::{
     Bytes, CILoad, Conversation, ConversationRef, Note, SaveRequest, gostr as pgostr,
 };
 
-use crate::agents::Agent;
 use crate::card::Card;
 use crate::check::Check;
 use crate::followup::FollowUp;
@@ -97,8 +96,6 @@ go_struct! {
         pub plan: Option<Plan> = "plan" as "*strip.Plan",
         #[serde(skip_serializing_if = "Vec::is_empty")]
         pub follow_ups: Vec<FollowUp> = "followUps" as "[]strip.FollowUp",
-        #[serde(skip_serializing_if = "Vec::is_empty")]
-        pub agents: Vec<Agent> = "agents" as "[]strip.Agent",
         #[serde(skip_serializing_if = "Option::is_none")]
         pub usage: Option<Usage> = "usage" as "*strip.Usage",
         /// The conversation's own work package, by key, when work-item-management set
@@ -467,7 +464,6 @@ impl Model {
             more,
             follow_ups: self.follow_up_line(),
             reviews: self.review_line(),
-            agents: self.agent_line(),
             usage: crate::usage::usage_line(
                 self.usage.as_ref(),
                 self.limits.as_ref(),
@@ -561,7 +557,6 @@ pub struct Parts {
     pub more: String,
     pub follow_ups: String,
     pub reviews: String,
-    pub agents: String,
     pub usage: String,
     pub ci: String,
     pub has_pr: bool,
@@ -571,7 +566,7 @@ pub struct Parts {
 impl Parts {
     /// The pane options tmux's footer format reads, for a Claude with no at-claude window
     /// around it. Values keep # escaped, since the format expands them, except the plan,
-    /// follow-up, agent, usage and CI lines', which are style, fixed words and glyphs.
+    /// follow-up, usage and CI lines', which are style, fixed words and glyphs.
     pub fn options(&self) -> Vec<(&'static str, String)> {
         let flag = |on: bool| if on { "1".to_string() } else { String::new() };
         vec![
@@ -585,7 +580,6 @@ impl Parts {
             ("@strip-focus-ticket", flag(self.has_focus)),
             ("@strip-followups", self.follow_ups.clone()),
             ("@strip-reviews", self.reviews.clone()),
-            ("@strip-agents", self.agents.clone()),
             ("@strip-usage", self.usage.clone()),
             ("@strip-ci", self.ci.clone()),
         ]

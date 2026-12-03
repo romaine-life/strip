@@ -24,7 +24,7 @@ func TestWindowStripIsAtClaudesStrip(t *testing.T) {
 	if w.PRURL != "https://forgejo/r/pulls/1" || w.TicketURL != TicketURL(m.Tickets[1]) {
 		t.Fatalf("links %q %q", w.PRURL, w.TicketURL)
 	}
-	all := WindowStrip{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m"}
+	all := WindowStrip{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"}
 	data, _ := json.Marshal(all)
 	var keys map[string]string
 	json.Unmarshal(data, &keys)
@@ -33,7 +33,7 @@ func TestWindowStripIsAtClaudesStrip(t *testing.T) {
 		got = append(got, k)
 	}
 	slices.Sort(got)
-	want := []string{"agents", "ci", "followups", "more", "plan", "pr", "pr_colour", "pr_url", "reviews", "ticket", "ticket_url", "usage", "who"}
+	want := []string{"ci", "followups", "more", "plan", "pr", "pr_colour", "pr_url", "reviews", "ticket", "ticket_url", "usage", "who"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("keys %q, want at-claude's %q", got, want)
 	}

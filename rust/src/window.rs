@@ -7,7 +7,7 @@ use crate::strip::{Model, Parts, clean, ticket_url};
 go_struct! {
     /// The strip as an at-claude window draws it (`at-claude strip`, AGT-49): the window's
     /// last row, which at-claude fits to its width. Who, PR, Ticket and More are plain text;
-    /// Plan, FollowUps, Reviews, Agents, Usage and CI are in tmux's style syntax, each click
+    /// Plan, FollowUps, Reviews, Usage and CI are in tmux's style syntax, each click
     /// target a range=user|<name>. PRURL and TicketURL are what the row's copy buttons copy,
     /// empty for none. The JSON is at-claude's host.Strip.
     pub struct WindowStrip as "strip.WindowStrip" {
@@ -27,8 +27,6 @@ go_struct! {
         pub follow_ups: String = "followups" as "string",
         #[serde(skip_serializing_if = "String::is_empty")]
         pub reviews: String = "reviews" as "string",
-        #[serde(skip_serializing_if = "String::is_empty")]
-        pub agents: String = "agents" as "string",
         #[serde(skip_serializing_if = "String::is_empty")]
         pub usage: String = "usage" as "string",
         #[serde(skip_serializing_if = "String::is_empty")]
@@ -69,7 +67,6 @@ impl Parts {
             more: clean(&self.more),
             follow_ups: self.follow_ups.clone(),
             reviews: self.reviews.clone(),
-            agents: self.agents.clone(),
             usage: self.usage.clone(),
             ci: self.ci.clone(),
             pr_url: pr_url.to_string(),

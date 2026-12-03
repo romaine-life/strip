@@ -6,7 +6,7 @@
 //! read and written through gojson, so Go and Rust tools share a conversation's records.
 //!
 //! - The model and the strip: [`build`], [`Model`] and its parts ([`Model::parts`],
-//!   [`Parts::options`], [`Parts::for_window`]), the plan, follow-up, agent, review, usage
+//!   [`Parts::options`], [`Parts::for_window`]), the plan, follow-up, review, usage
 //!   and CI lines, and [`legend`].
 //! - The store: [`Store`], whose changes go to strip-owner through strip-protocol's call
 //!   and start again when another tool saved first.
@@ -15,7 +15,6 @@
 //! - [`haiku`]: a one-shot question to a small model through the Claude Code running the
 //!   caller's hook (the Go's `strip/haiku`).
 
-mod agents;
 mod alive;
 mod card;
 mod check;
@@ -41,10 +40,6 @@ mod tests;
 #[cfg(test)]
 mod compare;
 
-pub use agents::{
-    AGENT_ICONS, AGENTS_RANGE, Agent, AgentHook, BackgroundTask, WINDOW_KIND, agent_icon,
-    agent_name,
-};
 pub use alive::{alive, running, set_alive};
 pub use card::{Card, CardLine, CardRead, card_key, read_card};
 pub use check::{

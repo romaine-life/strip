@@ -49,7 +49,7 @@ func CIQueued() string       { return ciQueuedIcon + " Merge queue" }
 // last read of it failed, the line is what it last knew, dim, with how long ago that was;
 // while the owner can't hear Forgejo's events (offline), it is dim with the cloud-off icon
 // the PR part shows then. Either way it is never amber, since what it says may be over.
-// The part is its own range, CIRange, as the agents' icons are.
+// The part is its own range, CIRange.
 func CILine(l *records.CILoad, now time.Time, offline bool) string {
 	line := ciText(l, now, offline)
 	if line == "" {

@@ -103,11 +103,6 @@ func cticket() Ticket {
 	return t
 }
 
-func cagent() Agent {
-	return Agent{ID: cpick("a1", "a2", "s1", "b1", "m1"), Kind: cpick("", "", WindowKind, "shell", "monitor", "other"), Type: cstr(40, "Explore"),
-		Description: cstr(40), Command: cstr(30), Started: cint(70, 100), Icon: cr.IntN(30)}
-}
-
 func cusage() *Usage {
 	if !cmaybe(60) {
 		return nil
@@ -167,9 +162,6 @@ func cstate() State {
 	for range cr.IntN(3) {
 		st.FollowUps = append(st.FollowUps, FollowUp{ID: cpick("1", "2", "162"), Key: cstr(70, "AGT-1", "ATC-162"), Title: cstr(60), Spawned: cint(40, 9), Closed: cmaybe(30), Status: cstr(40, "New"), Filed: cint(50, 9)})
 	}
-	for range cr.IntN(4) {
-		st.Agents = append(st.Agents, cagent())
-	}
 	st.Usage = cusage()
 	st.Closed = cstr(20, "ATC-106")
 	if cmaybe(30) {
@@ -193,7 +185,7 @@ func mutate(b []byte) []byte {
 	case 2:
 		return []byte(strings.Replace(s, `"steps":[`, `"steps":[null,`, 1))
 	case 3:
-		return []byte(strings.Replace(s, `"agents":[`, `"agents":null,"x":[`, 1))
+		return []byte(strings.Replace(s, `"followUps":[`, `"followUps":null,"x":[`, 1))
 	case 4:
 		if len(s) > 2 {
 			return []byte(s[:cr.IntN(len(s))])
@@ -291,12 +283,6 @@ type ciIn struct {
 	Span    int64           `json:"span"`
 }
 
-type hooksIn struct {
-	State State       `json:"state"`
-	Hooks []AgentHook `json:"hooks"`
-	Now   []int64     `json:"now"`
-}
-
 type nextIn struct {
 	Held    *Usage  `json:"held"`
 	Reports []Usage `json:"reports"`
@@ -309,7 +295,6 @@ type stringsIn struct {
 	Cents      float64
 	Tokens     int
 	Balance    Balance
-	Agent      Agent
 	Answer     string
 	Ticket     Ticket
 	P4, R2, R4 string
@@ -333,7 +318,6 @@ type storeOp struct {
 	Note    *records.Note     `json:"note"`
 	Steps   [][]string        `json:"steps"`
 	Usage   *Usage            `json:"usage"`
-	Hook    *AgentHook        `json:"hook"`
 	Check   *Check            `json:"check"`
 	Review  *Review           `json:"review"`
 	Follow  *FollowUp         `json:"follow"`
@@ -427,8 +411,6 @@ func runStoreOps(t *testing.T, s Store, ops []storeOp, note func(records.Note)) 
 			err = s.SetPlan(op.Steps)
 		case "setUsage":
 			err = s.SetUsage(*op.Usage)
-		case "hearAgent":
-			err = s.HearAgent(*op.Hook, time.Unix(op.N, 0))
 		case "noteStatus":
 			err = s.NoteStatus(*op.Ticket, op.B)
 		case "clearClosed":
@@ -466,7 +448,7 @@ func storeOps() []storeOp {
 	for range 4 + cr.IntN(14) {
 		op := storeOp{Op: cpick("note", "set", "set", "clear", "cache", "startCard", "finishCard", "cardWorking", "askLine", "cardSent",
 			"startCheck", "changeCheck", "startReview", "changeReview", "addFollowUp", "changeFollowUp", "setPlan", "setUsage",
-			"hearAgent", "noteStatus", "clearClosed", "transcript")}
+			"noteStatus", "clearClosed", "transcript")}
 		switch op.Op {
 		case "note":
 			n := cnote()
@@ -511,10 +493,6 @@ func storeOps() []storeOp {
 			if op.Usage == nil {
 				op.Usage = &Usage{Observed: 3}
 			}
-		case "hearAgent":
-			h := AgentHook{Event: cpick("SubagentStart", "SubagentStop", "WindowStart", "WindowStop", "Stop", "SessionStart", "SessionEnd"),
-				AgentID: cpick("a1", "a2", "s1"), Source: cpick("startup", "clear")}
-			op.Hook, op.N = &h, cint(90, 9000)
 		case "transcript":
 			op.Lines = []string{"see https://openproject.home.romaine.life/wp/" + cpick(cmpIDs...) + " and https://openproject.home.romaine.life/work_packages/" + cpick("42", "2718")}
 			op.Replies = map[string]string{"GET /work_packages/42": `{"id":42,"displayId":"TMUX-42","subject":"Told"}`, "GET /work_packages/2718": "!OpenProject: 503 Service Unavailable"}
@@ -665,33 +643,6 @@ func TestCompare(t *testing.T) {
 		add("ci", in, CILine(in.L, now2, in.Offline), strings.Join(groups, " "), Span(time.Duration(in.Span)))
 	}
 
-	for range 1500 {
-		in := hooksIn{State: State{Agents: nil}}
-		for range cr.IntN(3) {
-			a := cagent()
-			in.State.Agents = append(in.State.Agents, a)
-		}
-		for range 1 + cr.IntN(6) {
-			h := AgentHook{Event: cpick("SubagentStart", "SubagentStop", "WindowStart", "WindowStop", "Stop", "SessionStart", "SessionEnd", "Other"),
-				AgentID: cpick("a1", "a2", "s1", "b1", ""), AgentType: cstr(40, "Explore"), Source: cpick("startup", "resume", "clear", ""), Description: cstr(40)}
-			for range cr.IntN(5) {
-				h.BackgroundTasks = append(h.BackgroundTasks, BackgroundTask{ID: cpick("a1", "a2", "b1", "m1", "s1"), Type: cpick("subagent", "shell", "monitor", "workflow", "local_bash"),
-					Status: cpick("running", "running", "completed"), Description: cstr(50), AgentType: cstr(40, "general-purpose"), Command: cstr(30)})
-			}
-			in.Hooks = append(in.Hooks, h)
-			in.Now = append(in.Now, cint(90, 9000))
-		}
-		// HearAgent changes the agents in place: the case keeps what it started from.
-		m := Model{State: in.State}
-		m.Agents = append([]Agent(nil), in.State.Agents...)
-		var out []string
-		for i, h := range in.Hooks {
-			changed := m.HearAgent(h, time.Unix(in.Now[i], 0))
-			out = append(out, fmt.Sprint(changed), cj(m.Agents), m.AgentLine())
-		}
-		add("hooks", in, out...)
-	}
-
 	for range 500 {
 		in := nextIn{Held: cusage()}
 		for range 1 + cr.IntN(5) {
@@ -714,8 +665,7 @@ func TestCompare(t *testing.T) {
 		in := stringsIn{A: codd() + cpick("", "## For the agent\n", "  ## FOR the AGENT \nx") + codd(), B: codd(), C: codd(), D: codd(),
 			N: cr.IntN(14) - 2, Cents: cpick(0, 0.0004, 0.001, 0.00099, 0.062, 0.0999, 0.1, 0.25, 0.995, 1, 1.5, -0.001, 0.105),
 			Tokens:  int(cpick[int64](0, 950, 999, 1000, 1499, 1500, 104935, 999_499, 999_500, 1_000_000, 1_049_999, 1_050_000, 1_500_000, -5, 123_456_789)),
-			Balance: Balance{Cents: cr.Int64N(400000) - 200000, Currency: cpick("", "USD", "usd", "uſd", "EUR", "eur", "ß", "ﬀ")},
-			Agent:   cagent()}
+			Balance: Balance{Cents: cr.Int64N(400000) - 200000, Currency: cpick("", "USD", "usd", "uſd", "EUR", "eur", "ß", "ﬀ")}}
 		for range cr.IntN(5) {
 			in.Env = append(in.Env, cpick("PATH=x", "TMUX=1", "tmux_pane=2", "Claude_PID=3", "CLAUDE_CODE_MESSAGING_X=4", "ſ=5", "TMUX", "=C:=C:\\", "claude_code_session_id=6", "codex_thread_ID=7"))
 		}
@@ -725,7 +675,7 @@ func TestCompare(t *testing.T) {
 		lines, dropped, perr := pickedLines(in.Answer, in.B+" "+in.C)
 		add("strings", in, TicketName(in.Ticket), TicketURL(in.Ticket), ForAgent(in.A), Review{Answer: in.A}.Verdict(),
 			CheckPrompt(in.A, in.B, in.C, in.D), ProblemPrompt(in.B, in.A, in.D, in.P4), ReviewPrompt(in.A, in.R2, in.C, in.R4),
-			CardKey(in.N), AgentName(in.Agent), cj(lines), fmt.Sprint(dropped), errText(perr), cj(haikuChildEnv(in.Env)),
+			CardKey(in.N), cj(lines), fmt.Sprint(dropped), errText(perr), cj(haikuChildEnv(in.Env)),
 			cents(in.Cents), compactTokens(in.Tokens), in.Balance.Amount(), BalanceLine(&in.Balance), fmt.Sprint(strings.EqualFold(in.B, in.C)),
 			cj(ParsePlanOut([]string{in.B, in.C})), fmt.Sprint(ParseSlotRangeOut(in.B)), fmt.Sprint(ParseFollowUpRangeOut(in.C)), clean(in.A), escaped(in.A))
 	}

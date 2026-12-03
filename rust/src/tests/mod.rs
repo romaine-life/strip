@@ -2,7 +2,6 @@
 //! binary shares (the in-process strip-owner, the OpenProject stand-in, the environment)
 //! hold LOCK, as Go's tests run one at a time.
 
-mod agents_test;
 mod card_test;
 mod check_test;
 mod ci_test;

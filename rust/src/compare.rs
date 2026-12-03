@@ -95,8 +95,6 @@ struct PartsGo<'a> {
     follow_ups: &'a str,
     #[serde(rename = "Reviews")]
     reviews: &'a str,
-    #[serde(rename = "Agents")]
-    agents: &'a str,
     #[serde(rename = "Usage")]
     usage: &'a str,
     #[serde(rename = "CI")]
@@ -118,7 +116,6 @@ fn model_out(m: &Model, b: &BuildIn) -> Vec<String> {
         more: &p.more,
         follow_ups: &p.follow_ups,
         reviews: &p.reviews,
-        agents: &p.agents,
         usage: &p.usage,
         ci: &p.ci,
         has_pr: p.has_pr,
@@ -194,14 +191,6 @@ go_struct! {
 }
 
 go_struct! {
-    struct HooksIn as "compare.hooksIn" {
-        pub state: State = "state" as "strip.State",
-        pub hooks: Vec<AgentHook> = "hooks" as "[]strip.AgentHook",
-        pub now: Vec<i64> = "now" as "[]int64",
-    }
-}
-
-go_struct! {
     struct NextIn as "compare.nextIn" {
         pub held: Option<Usage> = "held" as "*strip.Usage",
         pub reports: Vec<Usage> = "reports" as "[]strip.Usage",
@@ -219,7 +208,6 @@ go_struct! {
         pub cents: f64 = "Cents" as "float64",
         pub tokens: i64 = "Tokens" as "int",
         pub balance: Balance = "Balance" as "strip.Balance",
-        pub agent: Agent = "Agent" as "strip.Agent",
         pub answer: String = "Answer" as "string",
         pub ticket: Ticket = "Ticket" as "strip.Ticket",
         pub p4: String = "P4" as "string",
@@ -276,7 +264,6 @@ go_struct! {
         pub note: Option<Note> = "note" as "*records.Note",
         pub steps: Vec<Vec<String>> = "steps" as "[][]string",
         pub usage: Option<Usage> = "usage" as "*strip.Usage",
-        pub hook: Option<AgentHook> = "hook" as "*strip.AgentHook",
         pub check: Option<Check> = "check" as "*strip.Check",
         pub review: Option<Review> = "review" as "*strip.Review",
         pub follow: Option<FollowUp> = "follow" as "*strip.FollowUp",
@@ -521,11 +508,6 @@ fn run_store_ops(s: &Store, ops: &[StoreOp], note: &dyn Fn(Note)) -> Vec<String>
             },
             "setPlan" => err = s.set_plan(&op.steps).err(),
             "setUsage" => err = s.set_usage(op.usage.as_ref().unwrap()).err(),
-            "hearAgent" => {
-                err = s
-                    .hear_agent(op.hook.as_ref().unwrap(), &at_zone(op.n, 0, None))
-                    .err()
-            }
             "noteStatus" => err = s.note_status(op.ticket.as_ref().unwrap(), op.b).err(),
             "clearClosed" => err = s.clear_closed().err(),
             "transcript" => {
@@ -643,19 +625,6 @@ fn run(c: &Case, dir: &str) -> Vec<String> {
                 span(gotime::Duration(i.span)),
             ]
         }
-        "hooks" => {
-            let h: HooksIn = de(&c.in_);
-            let mut m = Model {
-                state: h.state,
-                ..Model::default()
-            };
-            let mut out = Vec::new();
-            for (i, hook) in h.hooks.iter().enumerate() {
-                let changed = m.hear_agent(hook, &at_zone(h.now[i], 0, None));
-                out.extend([changed.to_string(), jsv(&m.agents), m.agent_line()]);
-            }
-            out
-        }
         "next" => {
             let n: NextIn = de(&c.in_);
             let mut held = n.held;
@@ -687,7 +656,6 @@ fn run(c: &Case, dir: &str) -> Vec<String> {
                 problem_prompt(&i.b, &i.a, &i.d, &i.p4),
                 review_prompt(&i.a, &i.r2, &i.c, &i.r4),
                 card_key(i.n),
-                agent_name(&i.agent),
                 jsv(&lines),
                 dropped.to_string(),
                 err_text(perr.as_ref()),

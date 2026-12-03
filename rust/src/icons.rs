@@ -6,7 +6,6 @@ use strip_protocol::{
     STEP_ROLLING_OUT, STEP_TAKING, took,
 };
 
-use crate::agents::{AGENT_ICONS, wait_icon};
 use crate::ci::{
     CI_ICON, CI_IDLE_ICON, CI_OLDEST_ICON, CI_QUEUED_ICON, CI_READ_FAIL_ICON, CI_RUNNING_ICON,
     CI_WAITING_ICON,
@@ -247,26 +246,6 @@ pub fn legend() -> Vec<LegendSection> {
                 "reviews",
                 "architecture reviews the agent asked for on its own proposals, how many; amber while one runs; a click opens what each said",
             )],
-        ),
-        section(
-            "background",
-            vec![
-                e(
-                    AGENT_ICONS[0],
-                    "agent",
-                    "a running agent; each one running has its own robot",
-                ),
-                e(
-                    wait_icon("shell").unwrap_or_default(),
-                    "shell",
-                    "a background shell command",
-                ),
-                e(
-                    wait_icon("monitor").unwrap_or_default(),
-                    "monitor",
-                    "a monitor",
-                ),
-            ],
         ),
         section(
             "usage",

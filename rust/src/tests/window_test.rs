@@ -57,18 +57,16 @@ fn window_strip_is_at_claudes_strip() {
         more: s("f"),
         follow_ups: s("g"),
         reviews: s("h"),
-        agents: s("i"),
-        usage: s("j"),
-        ci: s("k"),
-        pr_url: s("l"),
-        ticket_url: s("m"),
+        usage: s("i"),
+        ci: s("j"),
+        pr_url: s("k"),
+        ticket_url: s("l"),
     };
     let keys: serde_json::Map<String, serde_json::Value> =
         serde_json::from_slice(&gojson::marshal(&all).unwrap()).unwrap();
     let mut got: Vec<&String> = keys.keys().collect();
     got.sort();
     let want = [
-        "agents",
         "ci",
         "followups",
         "more",

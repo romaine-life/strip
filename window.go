@@ -2,7 +2,7 @@ package strip
 
 // WindowStrip is the strip as an at-claude window draws it (`at-claude strip`, AGT-49):
 // the window's last row, which at-claude fits to its width. Who, PR, Ticket and More are
-// plain text; Plan, FollowUps, Reviews, Agents, Usage and CI are in tmux's style syntax, each
+// plain text; Plan, FollowUps, Reviews, Usage and CI are in tmux's style syntax, each
 // click target a range=user|<name>. PRURL and TicketURL are what the row's copy buttons
 // copy, empty for none. The JSON is at-claude's host.Strip.
 type WindowStrip struct {
@@ -14,7 +14,6 @@ type WindowStrip struct {
 	More      string `json:"more,omitempty"`
 	FollowUps string `json:"followups,omitempty"`
 	Reviews   string `json:"reviews,omitempty"`
-	Agents    string `json:"agents,omitempty"`
 	Usage     string `json:"usage,omitempty"`
 	CI        string `json:"ci,omitempty"`
 	PRURL     string `json:"pr_url,omitempty"`
@@ -41,6 +40,6 @@ func (m Model) Links() (pr, ticket string) {
 // names and titles from outside (a PR's, a person's) that the window draws as they are.
 func (p Parts) ForWindow(prURL, ticketURL string) WindowStrip {
 	return WindowStrip{Who: clean(p.Who), Plan: p.Plan, PR: clean(p.PR), PRColour: p.PRColour, Ticket: clean(p.Ticket),
-		More: clean(p.More), FollowUps: p.FollowUps, Reviews: p.Reviews, Agents: p.Agents, Usage: p.Usage, CI: p.CI,
+		More: clean(p.More), FollowUps: p.FollowUps, Reviews: p.Reviews, Usage: p.Usage, CI: p.CI,
 		PRURL: prURL, TicketURL: ticketURL}
 }

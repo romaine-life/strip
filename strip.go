@@ -50,7 +50,6 @@ type State struct {
 	Card           Card             `json:"card,omitzero"`
 	Plan           *Plan            `json:"plan,omitempty"`
 	FollowUps      []FollowUp       `json:"followUps,omitempty"`
-	Agents         []Agent          `json:"agents,omitempty"`
 	Usage          *Usage           `json:"usage,omitempty"`
 	// Closed is the conversation's own work package, by key, when work-item-management set closed it since
 	// the person's last message; strip-owner puts it on the window as @claude-closed,
@@ -281,8 +280,8 @@ func StateColour(state string) string {
 
 // Parts is what a conversation's strip says. tmux's footer format fits it to the pane.
 type Parts struct {
-	Who, Plan, PR, PRColour, Ticket, More, FollowUps, Reviews, Agents, Usage, CI string
-	HasPR, HasFocus                                                              bool
+	Who, Plan, PR, PRColour, Ticket, More, FollowUps, Reviews, Usage, CI string
+	HasPR, HasFocus                                                      bool
 }
 
 // Parts says what the strip shows; offline marks a PR whose state may be behind, because
@@ -333,7 +332,7 @@ func (m Model) Parts(offline bool) Parts {
 	if extra > 2 {
 		more = fmt.Sprintf("+%d ›", extra-2)
 	}
-	return Parts{who, m.PlanLine(), prLabel, prColour, ticketLabel, more, m.FollowUpLine(), m.ReviewLine(), m.AgentLine(), UsageLine(m.Usage, m.Limits, m.Balance, time.Now()), CILine(m.CI, time.Now(), offline), inHand != nil, m.Focus.Ticket != ""}
+	return Parts{who, m.PlanLine(), prLabel, prColour, ticketLabel, more, m.FollowUpLine(), m.ReviewLine(), UsageLine(m.Usage, m.Limits, m.Balance, time.Now()), CILine(m.CI, time.Now(), offline), inHand != nil, m.Focus.Ticket != ""}
 }
 
 func (s Store) Set(fields map[string]string, ticket *Ticket) error {
@@ -387,7 +386,7 @@ func (s Store) Clear(part, url string) error {
 
 // Options are the pane options tmux's footer format reads, for a Claude with no at-claude
 // window around it. Values keep # escaped, since the format expands them, except the
-// plan, follow-up, agent, usage and CI lines', which are style, fixed words and glyphs.
+// plan, follow-up, usage and CI lines', which are style, fixed words and glyphs.
 func (p Parts) Options() [][2]string {
 	flag := func(on bool) string {
 		if on {
@@ -406,7 +405,6 @@ func (p Parts) Options() [][2]string {
 		{"@strip-focus-ticket", flag(p.HasFocus)},
 		{"@strip-followups", p.FollowUps},
 		{"@strip-reviews", p.Reviews},
-		{"@strip-agents", p.Agents},
 		{"@strip-usage", p.Usage},
 		{"@strip-ci", p.CI},
 	}

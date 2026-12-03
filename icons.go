@@ -151,11 +151,6 @@ func Legend() []LegendSection {
 		{"reviews", []LegendEntry{
 			{reviewIcon, "reviews", "architecture reviews the agent asked for on its own proposals, how many; amber while one runs; a click opens what each said"},
 		}},
-		{"background", []LegendEntry{
-			{agentIcons[0], "agent", "a running agent; each one running has its own robot"},
-			{waitIcons["shell"], "shell", "a background shell command"},
-			{waitIcons["monitor"], "monitor", "a monitor"},
-		}},
 		{"usage", []LegendEntry{
 			{contextIcon, "context", "the context claude holds, of its window; the conversation's cost follows; a click on the usage opens the account, how it bills and its limits"},
 			{compactedIcon, "compacted", "times the context compacted"},

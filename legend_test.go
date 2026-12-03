@@ -27,9 +27,6 @@ func TestLegendListsEveryIcon(t *testing.T) {
 	for _, icon := range stepIcons {
 		drawn = append(drawn, icon)
 	}
-	for _, icon := range waitIcons {
-		drawn = append(drawn, icon)
-	}
 	drawn = append(drawn, whoIcon, prIcon, ticketIcon, deliveringIcon, usuallyIcon, lateIcon, offlineIcon,
 		contextIcon, compactedIcon, fiveHourIcon, weekIcon,
 		followUpWaiting, followUpSpawned, followUpClosed,
@@ -72,9 +69,6 @@ func TestIconsAreEmojiNotFontGlyphs(t *testing.T) {
 		for _, e := range section.Icons {
 			all = append(all, section.Name+"/"+e.Name+" "+e.Icon)
 		}
-	}
-	for _, icon := range agentIcons {
-		all = append(all, "agent "+icon)
 	}
 	for _, entry := range all {
 		for _, r := range entry {

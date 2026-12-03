@@ -25,6 +25,19 @@ type Usage struct {
 	APIKey bool `json:"apiKey,omitempty"`
 	// Account is who the conversation's claude is signed in as (ATC-252).
 	Account *Account `json:"account,omitempty"`
+	// Message is what the conversation's latest message cost (ATC-257).
+	Message *MessageSpend `json:"message,omitempty"`
+}
+
+// MessageSpend is what a message's calls to Claude cost at API prices, as at-claude
+// prices them (ATC-257): in all, how many there were and what each cost on average, and
+// what re-reading the conversation beyond what its session's first call read cost it,
+// which a fresh session wouldn't pay.
+type MessageSpend struct {
+	USD         float64 `json:"usd"`
+	Calls       int     `json:"calls"`
+	PerCallUSD  float64 `json:"perCallUSD"`
+	CarryingUSD float64 `json:"carryingUSD"`
 }
 
 // Account is who a claude is signed in as and how it bills, as its startup handshake
@@ -58,6 +71,8 @@ type Report struct {
 	APIKey bool `json:"apiKey,omitempty"`
 	// Account is who the claude is signed in as, from its handshake (ATC-252).
 	Account *Account `json:"account,omitempty"`
+	// Message is what the latest message cost, when at-claude could price it (ATC-257).
+	Message *MessageSpend `json:"message,omitempty"`
 }
 
 // HasLimits says whether the report carries the account's limits.
@@ -214,6 +229,8 @@ const (
 const (
 	contextIcon   = "\U0001F9E0" // brain: the context claude holds, of its window
 	compactedIcon = "\U0001FA97" // accordion: times the context compacted
+	callsIcon     = "\U0001F4DE" // telephone: the latest message's calls, and each one's cost
+	carryIcon     = "\U0001F392" // backpack: what carrying the conversation cost it
 	fiveHourIcon  = "\U0001F554" // five o'clock: the 5-hour limit (ATC-152)
 	weekIcon      = "\U0001F4C5" // calendar: the weekly limit (ATC-152)
 )
@@ -232,6 +249,13 @@ func UsageLine(u *Usage, l *Limits, b *Balance, now time.Time) string {
 			parts = append(parts, fmt.Sprintf("%s %d", compactedIcon, u.Compactions))
 		}
 		parts = append(parts, fmt.Sprintf("$%.2f", u.TotalUSD()))
+		if m := u.Message; m != nil && m.Calls > 0 {
+			// The latest message's calls and what carrying the conversation cost it, in
+			// the same place every time (ATC-257, Nelson: on an answer's stamp the eye
+			// has to find them).
+			parts = append(parts, fmt.Sprintf("%s %d × %s", callsIcon, m.Calls, cents(m.PerCallUSD)),
+				carryIcon+" +"+cents(m.CarryingUSD))
+		}
 		groups = append(groups, inUsageRange(strings.Join(parts, " · ")))
 	}
 	if u != nil && u.APIKey {
@@ -263,6 +287,21 @@ func UsageLine(u *Usage, l *Limits, b *Balance, now time.Time) string {
 		}
 	}
 	return strings.Join(groups, " │ ")
+}
+
+// cents is a small amount in cents, to a tenth of one under ten, and a dollar or more
+// in dollars, as at-claude's answer stamps write it.
+func cents(usd float64) string {
+	c := usd * 100
+	switch {
+	case c >= 100:
+		return fmt.Sprintf("$%.2f", usd)
+	case c >= 10:
+		return fmt.Sprintf("%.0f¢", c)
+	case c > 0 && c < 0.1:
+		return "<0.1¢"
+	}
+	return fmt.Sprintf("%.1f¢", c)
 }
 
 // compactTokens writes a token count short: 950, 105k, 1M, 1.5M.

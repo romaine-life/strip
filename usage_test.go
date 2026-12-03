@@ -29,6 +29,16 @@ func TestUsageLineShowsContextCostAndTheAccount(t *testing.T) {
 	if got := UsageLine(u, nil, nil, now); got != inUsageRange(contextIcon+" 105k/1M · "+compactedIcon+" 2 · $0.97") {
 		t.Fatalf("with no account reading: %q", got)
 	}
+	// The latest message's calls and carrying cost follow the conversation's cost (ATC-257).
+	u.Message = &MessageSpend{USD: 0.99, Calls: 16, PerCallUSD: 0.062, CarryingUSD: 0.25}
+	if got := UsageLine(u, nil, nil, now); got != inUsageRange(contextIcon+" 105k/1M · "+compactedIcon+" 2 · $0.97 · "+callsIcon+" 16 × 6.2¢ · "+carryIcon+" +25¢") {
+		t.Fatalf("with the latest message's spend: %q", got)
+	}
+	for usd, want := range map[float64]string{0: "0.0¢", 0.0004: "<0.1¢", 0.062: "6.2¢", 0.25: "25¢", 1.5: "$1.50"} {
+		if got := cents(usd); got != want {
+			t.Errorf("cents(%v) = %q, want %q", usd, got, want)
+		}
+	}
 	if got := UsageLine(nil, &l, nil, now); got != inUsageRange(noFiveHour+week) {
 		t.Fatalf("with no usage of its own: %q", got)
 	}

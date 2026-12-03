@@ -3,7 +3,7 @@ module forgejo.romaine.life/romaine-life/strip
 go 1.26.1
 
 require (
-	forgejo.romaine.life/romaine-life/auth-client v0.1.2
+	forgejo.romaine.life/romaine-life/auth-client v0.1.3
 	forgejo.romaine.life/romaine-life/netclient v0.1.2
 	forgejo.romaine.life/romaine-life/strip-protocol v0.1.7
 	forgejo.romaine.life/romaine-life/strip-store v0.1.10

@@ -5,8 +5,8 @@ go 1.26.1
 require (
 	forgejo.romaine.life/romaine-life/auth-client v0.1.0
 	forgejo.romaine.life/romaine-life/netclient v0.1.1
-	forgejo.romaine.life/romaine-life/strip-protocol v0.1.6
-	forgejo.romaine.life/romaine-life/strip-store v0.1.9
+	forgejo.romaine.life/romaine-life/strip-protocol v0.1.7
+	forgejo.romaine.life/romaine-life/strip-store v0.1.10
 	forgejo.romaine.life/romaine-life/transcript v0.1.0
 	golang.org/x/sys v0.50.0
 )

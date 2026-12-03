@@ -282,6 +282,8 @@ func StateColour(state string) string {
 type Parts struct {
 	Who, Plan, PR, PRColour, Ticket, More, FollowUps, Reviews, Usage, CI string
 	HasPR, HasFocus                                                      bool
+	// Tips are each part's tooltip, by the name of its range (Model.Tips).
+	Tips map[string]string
 }
 
 // Parts says what the strip shows; offline marks a PR whose state may be behind, because
@@ -312,11 +314,8 @@ func (m Model) Parts(offline bool) Parts {
 		}
 	}
 	ticketLabel := "—"
-	for _, t := range m.Tickets {
-		if !t.IsCleared && (t.ID == m.Focus.Ticket || t.Key == m.Focus.Ticket) {
-			ticketLabel = TicketName(t)
-			break
-		}
+	if t, ok := m.focusTicket(); ok {
+		ticketLabel = TicketName(t)
 	}
 	if ticketLabel == "—" && m.Focus.Ticket != "" {
 		ticketLabel = m.Focus.Ticket
@@ -332,7 +331,122 @@ func (m Model) Parts(offline bool) Parts {
 	if extra > 2 {
 		more = fmt.Sprintf("+%d ›", extra-2)
 	}
-	return Parts{who, m.PlanLine(), prLabel, prColour, ticketLabel, more, m.FollowUpLine(), m.ReviewLine(), UsageLine(m.Usage, m.Limits, m.Balance, time.Now()), CILine(m.CI, time.Now(), offline), inHand != nil, m.Focus.Ticket != ""}
+	now := time.Now()
+	return Parts{who, m.PlanLine(), prLabel, prColour, ticketLabel, more, m.FollowUpLine(), m.ReviewLine(), UsageLine(m.Usage, m.Limits, m.Balance, now), CILine(m.CI, now, offline), inHand != nil, m.Focus.Ticket != "", m.Tips(offline, now)}
+}
+
+// focusTicket is the work package the strip names, when the conversation has read it.
+func (m Model) focusTicket() (Ticket, bool) {
+	for _, t := range m.Tickets {
+		if !t.IsCleared && (t.ID == m.Focus.Ticket || t.Key == m.Focus.Ticket) {
+			return t, true
+		}
+	}
+	return Ticket{}, false
+}
+
+// prTip is the PR in hand's tip, or that there is none.
+func (m Model) prTip(offline bool) string {
+	if p := m.InHand(); p != nil {
+		return Tip(PRTipLines(*p, offline)...)
+	}
+	return Tip("No PR in hand")
+}
+
+// PRTipLines are what a PR's tip says of it: its name and state, its title, what stops
+// it, its delivery, its checks and its place in merge-queue's line. offline marks a state
+// that may be behind, as the PR part does.
+func PRTipLines(n records.Note, offline bool) []string {
+	head := PRName(n) + " · " + StateWords(n)
+	if offline && n.Host != "" && !n.Done() {
+		head += " · may be behind"
+	}
+	lines := append([]string{head}, wrapped(n.Title, 2)...)
+	if n.Problem != "" {
+		lines = append(lines, "Problem: "+n.Problem)
+	}
+	if n.Delivery != "" {
+		lines = append(lines, deliveryWords(n))
+	}
+	lines = append(lines, checkWords(n.Checks)...)
+	if n.Queue != "" {
+		lines = append(lines, "Merge queue: "+n.Queue)
+	}
+	return lines
+}
+
+// StateWords is a PR's state as a tip says it.
+func StateWords(n records.Note) string {
+	switch {
+	case n.State == "merged" && n.Delivered:
+		return "merged and delivered"
+	case n.State == "merged" && n.Release == records.CheckFailed && n.Delivery == "":
+		return "merged, release failed"
+	case n.State == "merged" && (n.Delivery != "" || n.Releasing()):
+		return "merged, delivering"
+	}
+	switch n.State {
+	case "awaiting":
+		return "awaiting review"
+	case "APPROVED":
+		return "approved"
+	case "changes req.":
+		return "changes requested"
+	case "conflict":
+		return "conflicts with its base"
+	case "closed":
+		return "closed without merging"
+	}
+	return n.State
+}
+
+// deliveryWords is what a merged PR's delivery waits for, how late it is and how long it
+// usually takes.
+func deliveryWords(n records.Note) string {
+	text := "Delivering"
+	if n.Delivery != "delivering" {
+		text += ": " + n.Delivery
+	}
+	if n.DeliveryLate > 0 {
+		text += " · late, past " + records.Took(n.DeliveryLate)
+	}
+	if n.DeliveryUsual > 0 {
+		text += " · usually " + records.Took(n.DeliveryUsual)
+	}
+	return text
+}
+
+// checkStates are the checks' states in the order a tip counts them.
+var checkStates = []string{records.CheckFailed, records.CheckWarning, records.CheckRunning, records.CheckWaiting, records.CheckPassed, records.CheckSkipped}
+
+// checkWords are a PR's checks as its tip says them: how many are in each state, then
+// the failed ones by name, or with none failed the running ones.
+func checkWords(checks []records.Check) []string {
+	if len(checks) == 0 {
+		return nil
+	}
+	var counts []string
+	names := map[string][]string{}
+	for _, state := range checkStates {
+		n := 0
+		for _, c := range checks {
+			if c.State == state {
+				n++
+				names[state] = append(names[state], c.Name)
+			}
+		}
+		if n > 0 {
+			counts = append(counts, fmt.Sprintf("%d %s", n, state))
+		}
+	}
+	lines := []string{"CI: " + strings.Join(counts, ", ")}
+	switch {
+	case len(names[records.CheckFailed]) > 0:
+		lines = append(lines, "Failed: "+strings.Join(names[records.CheckFailed], ", "))
+	case len(names[records.CheckRunning]) > 0:
+		lines = append(lines, "Running: "+strings.Join(names[records.CheckRunning], ", "))
+	}
+	return lines
 }
 
 func (s Store) Set(fields map[string]string, ticket *Ticket) error {

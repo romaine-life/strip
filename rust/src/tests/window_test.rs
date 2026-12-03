@@ -61,6 +61,7 @@ fn window_strip_is_at_claudes_strip() {
         ci: s("j"),
         pr_url: s("k"),
         ticket_url: s("l"),
+        tips: [(s("who"), s("m"))].into(),
     };
     let keys: serde_json::Map<String, serde_json::Value> =
         serde_json::from_slice(&gojson::marshal(&all).unwrap()).unwrap();
@@ -77,6 +78,7 @@ fn window_strip_is_at_claudes_strip() {
         "reviews",
         "ticket",
         "ticket_url",
+        "tips",
         "usage",
         "who",
     ];

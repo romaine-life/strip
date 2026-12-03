@@ -29,6 +29,7 @@ mod review;
 mod session;
 mod strip;
 mod ticket;
+mod tips;
 mod usage;
 mod window;
 mod workpackage;
@@ -68,6 +69,10 @@ pub use strip_protocol::Error;
 pub use ticket::{
     LinearReader, OpenProjectFake, linear_tickets, read_ticket, set_open_project,
     set_read_linear_ticket,
+};
+pub use tips::{
+    PR_RANGE, TICKET_RANGE, TIP_LINES, TIP_WIDTH, WHO_RANGE, balance_tip, ci_tip, pr_tip_lines,
+    state_words, tip, usage_tip,
 };
 pub use usage::{
     Account, BALANCE_RANGE, Balance, Limits, MessageSpend, Report, USAGE_RANGE, Usage, Window,

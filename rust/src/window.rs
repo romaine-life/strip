@@ -1,5 +1,7 @@
 //! The strip as an at-claude window draws it (window.go).
 
+use std::collections::BTreeMap;
+
 use gojson::go_struct;
 
 use crate::strip::{Model, Parts, clean, ticket_url};
@@ -35,6 +37,10 @@ go_struct! {
         pub pr_url: String = "pr_url" as "string",
         #[serde(skip_serializing_if = "String::is_empty")]
         pub ticket_url: String = "ticket_url" as "string",
+        /// Each part's tooltip, by the name of its range (ATC-271): plain text, lines split
+        /// by \n, which at-claude shows above the strip while the mouse is over the part.
+        #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+        pub tips: BTreeMap<String, String> = "tips" as "map[string]string",
     }
 }
 
@@ -43,12 +49,7 @@ impl Model {
     /// for none.
     pub fn links(&self) -> (String, String) {
         let pr = self.in_hand().map(|p| p.url).unwrap_or_default();
-        let ticket = self
-            .tickets
-            .iter()
-            .find(|t| !t.is_cleared && (t.id == self.focus.ticket || t.key == self.focus.ticket))
-            .map(ticket_url)
-            .unwrap_or_default();
+        let ticket = self.focus_ticket().map(ticket_url).unwrap_or_default();
         (pr, ticket)
     }
 }
@@ -56,7 +57,8 @@ impl Model {
 impl Parts {
     /// The parts as an at-claude window takes them, with the links its copy buttons copy.
     /// The plain parts are cleaned of control characters, since they hold names and titles
-    /// from outside (a PR's, a person's) that the window draws as they are.
+    /// from outside (a PR's, a person's) that the window draws as they are; so are the tips,
+    /// line by line.
     pub fn for_window(&self, pr_url: &str, ticket_url: &str) -> WindowStrip {
         WindowStrip {
             who: clean(&self.who),
@@ -71,6 +73,17 @@ impl Parts {
             ci: self.ci.clone(),
             pr_url: pr_url.to_string(),
             ticket_url: ticket_url.to_string(),
+            tips: clean_tips(&self.tips),
         }
     }
+}
+
+/// The tips with each line cleaned of control characters.
+fn clean_tips(tips: &BTreeMap<String, String>) -> BTreeMap<String, String> {
+    tips.iter()
+        .map(|(name, tip)| {
+            let lines: Vec<String> = tip.split('\n').map(clean).collect();
+            (name.clone(), lines.join("\n"))
+        })
+        .collect()
 }

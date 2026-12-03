@@ -103,6 +103,8 @@ struct PartsGo<'a> {
     has_pr: bool,
     #[serde(rename = "HasFocus")]
     has_focus: bool,
+    #[serde(rename = "Tips")]
+    tips: &'a BTreeMap<String, String>,
 }
 
 fn model_out(m: &Model, b: &BuildIn) -> Vec<String> {
@@ -120,6 +122,7 @@ fn model_out(m: &Model, b: &BuildIn) -> Vec<String> {
         ci: &p.ci,
         has_pr: p.has_pr,
         has_focus: p.has_focus,
+        tips: &p.tips,
     };
     let options: Vec<Vec<String>> = p
         .options()
@@ -576,6 +579,8 @@ fn run(c: &Case, dir: &str) -> Vec<String> {
             vec![
                 usage_line(u.u.as_ref(), u.l.as_ref(), u.b.as_ref(), &now),
                 due,
+                usage_tip(u.u.as_ref(), u.l.as_ref(), &now),
+                balance_tip(u.b.as_ref()),
             ]
         }
         "limits" => {
@@ -623,6 +628,7 @@ fn run(c: &Case, dir: &str) -> Vec<String> {
                 ci_line(i.l.as_ref(), &now, i.offline),
                 groups.join(" "),
                 span(gotime::Duration(i.span)),
+                ci_tip(i.l.as_ref(), &now, i.offline),
             ]
         }
         "next" => {

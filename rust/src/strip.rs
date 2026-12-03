@@ -438,11 +438,8 @@ impl Model {
             }
         }
         let mut ticket_label = "—".to_string();
-        for t in &self.tickets {
-            if !t.is_cleared && (t.id == self.focus.ticket || t.key == self.focus.ticket) {
-                ticket_label = ticket_name(t);
-                break;
-            }
+        if let Some(t) = self.focus_ticket() {
+            ticket_label = ticket_name(t);
         }
         if ticket_label == "—" && !self.focus.ticket.is_empty() {
             ticket_label = self.focus.ticket.clone();
@@ -473,6 +470,7 @@ impl Model {
             ci: crate::ci::ci_line(self.ci.as_ref(), now, offline),
             has_pr: in_hand.is_some(),
             has_focus: !self.focus.ticket.is_empty(),
+            tips: self.tips(offline, now),
         }
     }
 }
@@ -561,6 +559,8 @@ pub struct Parts {
     pub ci: String,
     pub has_pr: bool,
     pub has_focus: bool,
+    /// Each part's tooltip, by the name of its range ([`Model::tips`]).
+    pub tips: BTreeMap<String, String>,
 }
 
 impl Parts {

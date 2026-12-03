@@ -275,3 +275,25 @@ func (s Store) SetPlan(steps [][]string) error {
 		return nil
 	})
 }
+
+// slotTips put each plan slot's tip in tips, under its range: where it is in the plan,
+// then its PR's tip, or that it is planned and not opened yet. With no plan, each PR the
+// strip lists is a slot of its own.
+func (m Model) slotTips(tips map[string]string, offline bool) {
+	steps := m.Slots()
+	n := 0
+	for i, step := range steps {
+		where := fmt.Sprintf("PR %d of %d", i+1, len(steps))
+		if m.Plan != nil {
+			where = fmt.Sprintf("Plan step %d of %d", i+1, len(steps))
+		}
+		for _, s := range step {
+			if s.PR == nil {
+				tips[SlotRange(n)] = Tip(where+" · "+s.Repo, "Planned, not opened yet")
+			} else {
+				tips[SlotRange(n)] = Tip(append([]string{where}, PRTipLines(*s.PR, offline)...)...)
+			}
+			n++
+		}
+	}
+}

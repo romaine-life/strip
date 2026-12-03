@@ -572,7 +572,7 @@ func TestCompare(t *testing.T) {
 		if in.L != nil {
 			due = fmt.Sprint(in.L.Due(now2))
 		}
-		add("usage", in, UsageLine(in.U, in.L, in.B, now2), due)
+		add("usage", in, UsageLine(in.U, in.L, in.B, now2), due, UsageTip(in.U, in.L, now2), BalanceTip(in.B))
 	}
 
 	limitTexts := []string{
@@ -640,7 +640,7 @@ func TestCompare(t *testing.T) {
 				groups = append(groups, fmt.Sprintf("%s:%d:%d:%s", g.Platform, g.Running, g.Waiting, strings.Join(ids, ",")))
 			}
 		}
-		add("ci", in, CILine(in.L, now2, in.Offline), strings.Join(groups, " "), Span(time.Duration(in.Span)))
+		add("ci", in, CILine(in.L, now2, in.Offline), strings.Join(groups, " "), Span(time.Duration(in.Span)), CITip(in.L, now2, in.Offline))
 	}
 
 	for range 500 {

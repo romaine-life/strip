@@ -24,16 +24,16 @@ func TestWindowStripIsAtClaudesStrip(t *testing.T) {
 	if w.PRURL != "https://forgejo/r/pulls/1" || w.TicketURL != TicketURL(m.Tickets[1]) {
 		t.Fatalf("links %q %q", w.PRURL, w.TicketURL)
 	}
-	all := WindowStrip{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l"}
+	all := WindowStrip{"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", map[string]string{"who": "m"}}
 	data, _ := json.Marshal(all)
-	var keys map[string]string
+	var keys map[string]json.RawMessage
 	json.Unmarshal(data, &keys)
 	got := make([]string, 0, len(keys))
 	for k := range keys {
 		got = append(got, k)
 	}
 	slices.Sort(got)
-	want := []string{"ci", "followups", "more", "plan", "pr", "pr_colour", "pr_url", "reviews", "ticket", "ticket_url", "usage", "who"}
+	want := []string{"ci", "followups", "more", "plan", "pr", "pr_colour", "pr_url", "reviews", "ticket", "ticket_url", "tips", "usage", "who"}
 	if !slices.Equal(got, want) {
 		t.Fatalf("keys %q, want at-claude's %q", got, want)
 	}
@@ -45,5 +45,16 @@ func TestWindowStripHasNoControlCharacters(t *testing.T) {
 	m := Model{State: State{Focus: Focus{Person: "nel\x1b[31mson"}}}
 	if w := m.Parts(false).ForWindow(m.Links()); strings.ContainsRune(w.Who, 0x1b) {
 		t.Fatalf("%q", w.Who)
+	}
+}
+
+// A tip's lines come cleaned too, keeping the line breaks between them.
+func TestWindowStripTipsHaveNoControlCharacters(t *testing.T) {
+	w := Parts{Tips: map[string]string{"pr": "one\x1b[31m\ntwo\x07"}}.ForWindow("", "")
+	if w.Tips["pr"] != "one [31m\ntwo " {
+		t.Fatalf("%q", w.Tips["pr"])
+	}
+	if (Parts{}).ForWindow("", "").Tips != nil {
+		t.Fatal("no tips should send none")
 	}
 }

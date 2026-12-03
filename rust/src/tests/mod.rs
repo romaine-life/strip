@@ -13,6 +13,7 @@ mod plan_test;
 mod session_test;
 mod strip_test;
 mod ticket_refusal_test;
+mod tips_test;
 mod usage_test;
 mod window_test;
 mod workpackage_more_test;

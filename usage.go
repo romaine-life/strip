@@ -326,3 +326,84 @@ func resetTime(at, now time.Time) string {
 	}
 	return at.Format("Mon") + " " + clock
 }
+
+// UsageTip is the usage part's tip: the context claude holds and how often it compacted,
+// what the conversation and its latest message cost, each of the account's windows with
+// how much is used and when it starts again, and who claude is signed in as.
+func UsageTip(u *Usage, l *Limits, now time.Time) string {
+	var lines []string
+	if u != nil && u.ContextWindow > 0 {
+		context := "Context: " + compactTokens(u.ContextTokens) + " of " + compactTokens(u.ContextWindow) + " tokens"
+		if u.Compactions > 0 {
+			context += ", compacted " + plural(u.Compactions, "time")
+		}
+		lines = append(lines, context, fmt.Sprintf("The conversation has cost $%.2f", u.TotalUSD()))
+		if m := u.Message; m != nil && m.Calls > 0 {
+			lines = append(lines, fmt.Sprintf("Latest message: %s at %s each, +%s carrying", plural(m.Calls, "call"), cents(m.PerCallUSD), cents(m.CarryingUSD)))
+		}
+	}
+	if l != nil {
+		if l.FiveHour == nil {
+			lines = append(lines, "5-hour limit: none on this account")
+		}
+		for _, w := range []struct {
+			name string
+			w    *Window
+		}{{"5-hour limit", l.FiveHour}, {"Weekly limit", l.SevenDay}} {
+			if w.w == nil {
+				continue
+			}
+			text := fmt.Sprintf("%s: %d%% used", w.name, int(w.w.Utilization+0.5))
+			switch {
+			case w.w.ResetsAt.IsZero():
+			case !w.w.ResetsAt.After(now):
+				text = w.name + ": started again " + clockAt(w.w.ResetsAt, now) + ", not read since"
+			default:
+				text += ", resets " + resetTime(w.w.ResetsAt, now)
+			}
+			lines = append(lines, text)
+		}
+	}
+	if len(lines) == 0 {
+		return ""
+	}
+	if u != nil && u.Account != nil {
+		lines = append(lines, accountWords(*u.Account))
+	}
+	return Tip(lines...)
+}
+
+// accountWords is who a claude is signed in as and how it bills.
+func accountWords(a Account) string {
+	switch {
+	case a.APIKeySource != "":
+		return "Billed to the API key, from " + a.APIKeySource
+	case a.Email != "" && a.SubscriptionType != "":
+		return "Signed in as " + a.Email + " · " + a.SubscriptionType
+	case a.Email != "":
+		return "Signed in as " + a.Email
+	}
+	return ""
+}
+
+// BalanceTip is the balance part's tip: the API key's prepaid credit, whether it reloads
+// itself, and why the newest read didn't land when it didn't.
+func BalanceTip(b *Balance) string {
+	switch {
+	case b == nil, b.Observed == 0 && !b.SignedOut:
+		return Tip("API key balance: not read yet")
+	case b.SignedOut && b.Observed == 0:
+		return Tip("API key balance: the Console sign-in is gone")
+	case b.SignedOut:
+		return Tip("API key balance: the Console sign-in is gone", "Last read: "+b.Amount())
+	}
+	reload := "Auto-reload is off"
+	if b.AutoReload {
+		reload = "Auto-reload is on"
+	}
+	failed := ""
+	if b.Failed != "" {
+		failed = "The newest read failed: " + b.Failed
+	}
+	return Tip("API key balance: "+b.Amount(), reload, failed)
+}

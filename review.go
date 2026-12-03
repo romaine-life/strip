@@ -129,3 +129,28 @@ func (m Model) FindReview(id string) (Review, bool) {
 	}
 	return Review{}, false
 }
+
+// reviewTip is the reviews part's tip: how many architecture reviews the agent asked for,
+// where the latest stands or what it said, and what it was asked.
+func (m Model) reviewTip() string {
+	latest := m.Reviews[len(m.Reviews)-1]
+	state := ""
+	switch {
+	case latest.Running():
+		state = "Latest is running"
+		if latest.Step != "" {
+			state += ": " + latest.Step
+		}
+	case latest.Ended == 0:
+		state = "Latest never finished"
+	case latest.Stopped:
+		state = "Latest was stopped"
+	case latest.Error != "":
+		state = "Latest failed: " + latest.Error
+	default:
+		state = "Latest: " + latest.Verdict()
+	}
+	proposal, _, _ := strings.Cut(strings.TrimSpace(latest.Proposal), "\n")
+	lines := []string{plural(len(m.Reviews), "architecture review") + " asked for", state}
+	return Tip(append(lines, wrapped("On: "+proposal, 2)...)...)
+}

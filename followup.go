@@ -376,3 +376,32 @@ func (m Model) FollowUpLine() string {
 	b.WriteString("#[fg=default]")
 	return b.String()
 }
+
+// followUpTips put each follow-up's tip in tips, under its range: its work package and
+// status, its title, whether a session was started for it, and its repo.
+func (m Model) followUpTips(tips map[string]string, now time.Time) {
+	for i, f := range m.FollowUps {
+		status := f.Status
+		switch {
+		case status != "":
+		case f.Closed:
+			status = "closed"
+		default:
+			status = "open"
+		}
+		lines := append([]string{"Follow-up " + FollowUpName(f) + " · " + status}, wrapped(f.Title, 3)...)
+		switch {
+		case f.Closed:
+		case f.Spawned != 0 && f.Name != "":
+			lines = append(lines, "Session "+f.Name+" started "+clockAt(time.Unix(f.Spawned, 0), now))
+		case f.Spawned != 0:
+			lines = append(lines, "Session started "+clockAt(time.Unix(f.Spawned, 0), now))
+		default:
+			lines = append(lines, "Waiting for a session")
+		}
+		if f.Repo != "" {
+			lines = append(lines, "Repo: "+f.Repo)
+		}
+		tips[FollowUpRange(i)] = Tip(lines...)
+	}
+}

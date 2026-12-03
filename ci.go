@@ -2,6 +2,7 @@ package strip
 
 import (
 	"fmt"
+	"path"
 	"slices"
 	"strings"
 	"time"
@@ -170,4 +171,48 @@ func Groups(l records.CILoad) []CIGroup {
 		groups = append(groups, *g)
 	}
 	return groups
+}
+
+// CITip is the CI part's tip: how many jobs run and wait, each job by platform, state and
+// repo, as many as fit, merge-queue's line, and when the reading may be behind, why.
+func CITip(l *records.CILoad, now time.Time, offline bool) string {
+	if l == nil {
+		return ""
+	}
+	if l.Failed > 0 && l.Observed == 0 {
+		return Tip("Forgejo CI: not read yet, the read failed", l.Error)
+	}
+	running, waiting := l.Count()
+	head := "Forgejo CI: nothing running or waiting"
+	if running+waiting > 0 {
+		head = fmt.Sprintf("Forgejo CI: %d running, %d waiting", running, waiting)
+	}
+	var tail []string
+	if len(l.Queue) > 0 {
+		var names []string
+		for _, q := range l.Queue {
+			names = append(names, fmt.Sprintf("%s #%d", path.Base(q.Repo), q.Number))
+		}
+		tail = append(tail, "Merge queue: "+strings.Join(names, ", "))
+	}
+	switch {
+	case l.Failed > 0:
+		tail = append(tail, "As of "+Span(now.Sub(time.Unix(l.Observed, 0)))+" ago; the read since failed: "+l.Error)
+	case offline:
+		tail = append(tail, "May be behind: strip-owner can't hear Forgejo")
+	}
+	var jobs []string
+	for _, g := range Groups(*l) {
+		for _, j := range g.Jobs {
+			state := j.Status
+			if j.Status == "waiting" && j.Seen > 0 {
+				state += " since " + clockAt(time.Unix(j.Seen, 0), now)
+			}
+			jobs = append(jobs, g.Platform+" · "+state+" · "+path.Base(j.Repo)+" "+j.Name)
+		}
+	}
+	if room := TipLines - 1 - len(tail); len(jobs) > room {
+		jobs = append(jobs[:room-1], fmt.Sprintf("and %d more", len(jobs)-room+1))
+	}
+	return Tip(append(append([]string{head}, jobs...), tail...)...)
 }

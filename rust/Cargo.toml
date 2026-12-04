@@ -12,11 +12,12 @@ name = "strip"
 
 [dependencies]
 # The records and the call to strip-owner.
-strip-protocol = { git = "https://forgejo.romaine.life/romaine-life/strip-protocol", tag = "v0.1.8" }
+strip-protocol = { git = "https://forgejo.romaine.life/romaine-life/strip-protocol", tag = "v0.1.16" }
 # Go's encoding/json, byte for byte: the strip's state is shared with Go programs.
 gojson = { git = "https://forgejo.romaine.life/romaine-life/gojson", tag = "v0.1.0" }
-# Go's time.Time: limits' resets, a report's reading and comments' stamps.
-gotime = { git = "https://forgejo.romaine.life/romaine-life/gotime", tag = "v0.1.0" }
+# Go's time.Time: now in Go's Local, limits' resets, a report's reading and comments' stamps;
+# the same tag strip-protocol takes, whose posts are given a gotime Time.
+gotime = { git = "https://forgejo.romaine.life/romaine-life/gotime", tag = "v0.1.4" }
 # The home OpenProject's address and this machine's token for it.
 auth-client = { git = "https://forgejo.romaine.life/romaine-life/auth-client", tag = "v0.1.5" }
 # Every call that leaves the machine; the tag auth-client takes, so the two share one client.
@@ -26,8 +27,6 @@ transcript = { git = "https://forgejo.romaine.life/romaine-life/transcript", tag
 serde = { version = "1.0.229", features = ["derive"] }
 # The bodies sent to OpenProject, as Go's map[string]any; gojson writes them as Go does.
 serde_json = "1"
-# The local zone's offset at an instant, as strip-protocol reads Go's time.Local.
-jiff = "0.2.38"
 regex = "1"
 # Go's strings, case, EqualFold and %q, and Go's path/filepath, as the house's shared crates.
 gostrings = { git = "https://forgejo.romaine.life/romaine-life/gostrings", tag = "v0.1.1" }
@@ -41,4 +40,4 @@ libc = "0.2"
 
 [dev-dependencies]
 # A strip-owner server in the test's own process, as the Go's tests run one.
-strip-store = { git = "https://forgejo.romaine.life/romaine-life/strip-store", tag = "v0.1.11" }
+strip-store = { git = "https://forgejo.romaine.life/romaine-life/strip-store", tag = "v0.1.17" }

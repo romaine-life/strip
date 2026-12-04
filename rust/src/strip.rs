@@ -278,7 +278,7 @@ impl Store {
                 m.history.insert(
                     0,
                     Entry {
-                        at: crate::clock::now().timestamp().as_second(),
+                        at: crate::clock::now().unix_secs(),
                         text,
                         url: String::new(),
                     },
@@ -292,7 +292,7 @@ impl Store {
     /// Dismisses a ticket (by its number, key or URL) or a PR (by its URL).
     pub fn clear(&self, part: &str, url: &str) -> Result<(), Error> {
         self.update(|m| {
-            let now = crate::clock::now().timestamp().as_second();
+            let now = crate::clock::now().unix_secs();
             if part == "ticket" {
                 let focus = m.focus.ticket.clone();
                 let mut unfocus = false;
@@ -410,7 +410,7 @@ impl Model {
         self.parts_at(offline, &crate::clock::now())
     }
 
-    pub(crate) fn parts_at(&self, offline: bool, now: &jiff::Zoned) -> Parts {
+    pub(crate) fn parts_at(&self, offline: bool, now: &gotime::Time) -> Parts {
         let mut who = if self.focus.person.is_empty() {
             "nelson".to_string()
         } else {

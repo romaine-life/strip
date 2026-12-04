@@ -109,10 +109,10 @@ const DAY: i64 = 24 * 3_600_000_000_000;
 
 /// A moment as a tip says it, in local time: the time alone within a day of now, else the
 /// weekday too; on the hour, the hour alone (3pm).
-fn clock_at(at: &Time, now: &jiff::Zoned) -> String {
-    let shown = clock::shown_in(at, now.time_zone());
+fn clock_at(at: &Time, now: &gotime::Time) -> String {
+    let shown = at.in_zone(now.zone().clone());
     let clock = gostr::to_lower(&shown.format("3:04PM")).replacen(":00", "", 1);
-    let d = at.sub(&clock::instant(now)).0;
+    let d = at.sub(&now.clone()).0;
     if d < DAY && d > -DAY {
         return clock;
     }
@@ -123,7 +123,7 @@ impl Model {
     /// The tooltip of each part the strip draws, by its range's name: who, the PR in hand,
     /// the work package, each plan slot and follow-up, and the reviews, usage, balance and
     /// CI parts when the strip draws them.
-    pub fn tips(&self, offline: bool, now: &jiff::Zoned) -> BTreeMap<String, String> {
+    pub fn tips(&self, offline: bool, now: &gotime::Time) -> BTreeMap<String, String> {
         let mut tips = BTreeMap::new();
         tips.insert(WHO_RANGE.to_string(), self.who_tip());
         tips.insert(PR_RANGE.to_string(), self.pr_tip(offline));
@@ -232,7 +232,7 @@ impl Model {
 
     /// Each follow-up's tip, under its range: its work package and status, its title,
     /// whether a session was started for it, and its repo.
-    fn follow_up_tips(&self, tips: &mut BTreeMap<String, String>, now: &jiff::Zoned) {
+    fn follow_up_tips(&self, tips: &mut BTreeMap<String, String>, now: &gotime::Time) {
         for (i, f) in self.follow_ups.iter().enumerate() {
             let status = if !f.status.is_empty() {
                 f.status.as_str()
@@ -401,7 +401,7 @@ fn check_words(checks: &[Check]) -> Vec<String> {
 /// The usage part's tip: the context claude holds and how often it compacted, what the
 /// conversation and its latest message cost, each of the account's windows with how much is
 /// used and when it starts again, and who claude is signed in as.
-pub fn usage_tip(u: Option<&Usage>, l: Option<&Limits>, now: &jiff::Zoned) -> String {
+pub fn usage_tip(u: Option<&Usage>, l: Option<&Limits>, now: &gotime::Time) -> String {
     let mut lines = Vec::new();
     if let Some(u) = u
         && u.context_window > 0
@@ -434,7 +434,7 @@ pub fn usage_tip(u: Option<&Usage>, l: Option<&Limits>, now: &jiff::Zoned) -> St
         if l.five_hour.is_none() {
             lines.push("5-hour limit: none on this account".into());
         }
-        let instant = clock::instant(now);
+        let instant = now.clone();
         let windows: [(&str, Option<&Window>); 2] = [
             ("5-hour limit", l.five_hour.as_ref()),
             ("Weekly limit", l.seven_day.as_ref()),
@@ -511,7 +511,7 @@ pub fn balance_tip(b: Option<&Balance>) -> String {
 
 /// The CI part's tip: how many jobs run and wait, each job by platform, state and repo, as
 /// many as fit, merge-queue's line, and when the reading may be behind, why.
-pub fn ci_tip(l: Option<&CILoad>, now: &jiff::Zoned, offline: bool) -> String {
+pub fn ci_tip(l: Option<&CILoad>, now: &gotime::Time, offline: bool) -> String {
     let Some(l) = l else {
         return String::new();
     };
@@ -537,7 +537,7 @@ pub fn ci_tip(l: Option<&CILoad>, now: &jiff::Zoned, offline: bool) -> String {
         tail.push(format!("Merge queue: {}", names.join(", ")));
     }
     if l.failed > 0 {
-        let ago = span(clock::instant(now).sub(&clock::unix(l.observed)));
+        let ago = span(now.clone().sub(&clock::unix(l.observed)));
         tail.push(format!(
             "As of {ago} ago; the read since failed: {}",
             l.error

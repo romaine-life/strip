@@ -2,8 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use jiff::tz::{Offset, TimeZone};
-use jiff::{Zoned, civil};
+use gotime::{Time, Zone};
 use strip_protocol::{
     CHECK_FAILED, CHECK_PASSED, CHECK_RUNNING, CIJob, CILoad, Check, Note, QueuedPR,
 };
@@ -15,26 +14,22 @@ use crate::{
 
 /// The moment the sample strip is read at, in a zone of its own so the tips' clock times
 /// don't hang on the PC's.
-fn tip_now() -> Zoned {
-    let pst = TimeZone::fixed(Offset::from_seconds(-8 * 3600).unwrap());
-    civil::date(2026, 12, 3)
-        .at(14, 30, 0, 0)
-        .to_zoned(pst)
-        .unwrap()
+fn tip_now() -> Time {
+    Time::date(2026, 12, 3, 14, 30, 0, 0, Zone::fixed("", -8 * 3600))
 }
 
-fn unix(z: &Zoned, minutes: i64) -> i64 {
-    z.timestamp().as_second() + minutes * 60
+fn unix(z: &Time, minutes: i64) -> i64 {
+    z.unix_secs() + minutes * 60
 }
 
-fn at(z: &Zoned, minutes: i64) -> gotime::Time {
+fn at(z: &Time, minutes: i64) -> gotime::Time {
     gotime::Time::unix(unix(z, minutes), 0)
 }
 
 /// A conversation with a plan of two steps, the first's PR in hand with CI running, a
 /// follow-up a session was started for, a finished review, usage on the subscription and CI
 /// busy.
-fn sample_strip(now: &Zoned) -> Model {
+fn sample_strip(now: &Time) -> Model {
     let check = |name: &str, state: &str| Check {
         name: name.into(),
         state: state.into(),

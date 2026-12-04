@@ -316,7 +316,7 @@ impl Store {
             m.history.insert(
                 0,
                 Entry {
-                    at: crate::clock::now().timestamp().as_second(),
+                    at: crate::clock::now().unix_secs(),
                     text,
                     url: String::new(),
                 },

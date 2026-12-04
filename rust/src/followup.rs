@@ -237,7 +237,7 @@ pub fn file_follow_up(r: &FollowUpRequest, parent: &str) -> Result<FollowUp, (Fo
         title: wp.subject.clone(),
         repo,
         dir: r.dir.clone(),
-        filed: crate::clock::now().timestamp().as_second(),
+        filed: crate::clock::now().unix_secs(),
         status: wp.links.status.title.clone(),
         brief: r.brief.trim().to_string(),
         name: r.name.trim().to_string(),

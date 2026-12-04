@@ -1,7 +1,6 @@
 //! usage_test.go.
 
-use jiff::tz::{Offset, TimeZone};
-use jiff::{Zoned, civil};
+use gotime::{Time, Zone};
 
 use crate::usage::*;
 use crate::{
@@ -11,13 +10,12 @@ use crate::{
 /// What claude's get_usage answered on the subscription (ATC-96), cut to what matters.
 const GET_USAGE_LIMITS: &str = r#"{"five_hour":null,"seven_day":{"utilization":100,"resets_at":"2026-11-18T15:59:59.741871+00:00","limit_dollars":null},"seven_day_opus":null,"limits":[{"kind":"weekly_all","percent":100}]}"#;
 
-fn date(y: i16, mo: i8, d: i8, h: i8, tz: TimeZone) -> Zoned {
-    civil::date(y, mo, d).at(h, 0, 0, 0).to_zoned(tz).unwrap()
+fn date(y: i64, mo: i64, d: i64, h: i64, tz: Zone) -> Time {
+    Time::date(y, mo, d, h, 0, 0, 0, tz)
 }
 
-fn gotime_at(z: &Zoned) -> gotime::Time {
-    let ts = z.timestamp();
-    gotime::Time::unix(ts.as_second(), ts.subsec_nanosecond() as i64)
+fn gotime_at(z: &Time) -> Time {
+    z.clone()
 }
 
 fn in_usage_range(text: &str) -> String {
@@ -26,7 +24,7 @@ fn in_usage_range(text: &str) -> String {
 
 #[test]
 fn usage_line_shows_context_cost_and_the_account() {
-    let pacific = TimeZone::fixed(Offset::from_seconds(-8 * 3600).unwrap());
+    let pacific = Zone::fixed("", -8 * 3600);
     let now = date(2026, 11, 14, 21, pacific);
     let l = parse_limits(GET_USAGE_LIMITS.as_bytes()).unwrap();
     let mut u = Usage {
@@ -82,7 +80,7 @@ fn usage_line_shows_context_cost_and_the_account() {
 /// amber; within a day, its reset is the time alone, and on the hour the hour alone.
 #[test]
 fn usage_line_colours_and_resets() {
-    let now = date(2026, 11, 14, 12, TimeZone::UTC);
+    let now = date(2026, 11, 14, 12, Zone::Utc);
     let after =
         |h: i64, m: i64| gotime_at(&now).add(gotime::Duration((h * 60 + m) * 60 * 1_000_000_000));
     let mut l = Limits {
@@ -114,14 +112,14 @@ fn usage_line_colours_and_resets() {
 /// and the reading is due to be read again.
 #[test]
 fn a_window_past_its_reset_is_due() {
-    let now = date(2026, 11, 19, 0, TimeZone::UTC);
+    let now = date(2026, 11, 19, 0, Zone::Utc);
     let l = parse_limits(GET_USAGE_LIMITS.as_bytes()).unwrap();
     assert!(l.due(&now), "a reading past its reset isn't due");
     assert_eq!(
         usage_line(None, Some(&l), None, &now),
         in_usage_range(&format!("#[fg=#8A9199]{FIVE_HOUR_ICON} ∞#[fg=default]"))
     );
-    let earlier = date(2026, 11, 14, 0, TimeZone::UTC);
+    let earlier = date(2026, 11, 14, 0, Zone::Utc);
     assert!(!l.due(&earlier), "a current reading is due");
     assert!(
         Limits::default().due(&now),
@@ -214,7 +212,7 @@ fn the_balance_shows_only_on_an_api_key_conversation() {
     let b = Balance {
         cents: 4321,
         currency: "USD".into(),
-        observed: now.timestamp().as_second(),
+        observed: now.unix_secs(),
         ..Balance::default()
     };
     let sub = Usage {
@@ -239,7 +237,7 @@ fn the_balance_shows_only_on_an_api_key_conversation() {
 
 #[test]
 fn the_balance_part_says_how_it_stands() {
-    let now = crate::now().timestamp().as_second();
+    let now = crate::now().unix_secs();
     for (b, want) in [
         (None, format!("{KEY_ICON} #[fg=#8A9199]—#[fg=default]")),
         (

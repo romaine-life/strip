@@ -207,7 +207,7 @@ impl WorkPackage {
             id: self.id.to_string(),
             key: self.display_id.clone(),
             title: self.subject.clone(),
-            seen: crate::clock::now().timestamp().as_second(),
+            seen: crate::clock::now().unix_secs(),
             ..Ticket::default()
         };
         t.info.status = self.links.status.title.clone();

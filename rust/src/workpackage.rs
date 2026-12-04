@@ -9,7 +9,7 @@ use serde_json::{Value, json};
 use crate::followup::brief_field;
 use crate::strip::{Ticket, ticket_url};
 use crate::ticket::{Href, Nothing, RawText, Title, WorkPackage, open_project, ticket_ok};
-use crate::{Error, clock, gostr};
+use crate::{Error, gostr};
 
 /// A work package as work-item-management show prints it.
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -296,9 +296,8 @@ impl std::fmt::Display for WorkPackageView {
         }
         if let Some(comments) = &self.comments {
             write!(f, "\nComments ({}):\n", comments.len())?;
-            let zone = strip_protocol::gotime::local();
             for c in comments {
-                let at = clock::shown_in(&c.at, &zone).format("2006-01-02 15:04");
+                let at = c.at.local().format("2006-01-02 15:04");
                 write!(f, "\n#{}  {at}, {}:\n{}\n", c.number, c.author, c.text)?;
             }
         }

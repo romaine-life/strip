@@ -41,13 +41,11 @@ fn de<T: gojson::Decode + Default + Send>(raw: &RawMessage) -> T {
     gojson::from_raw(raw).unwrap_or_else(|e| panic!("{e}"))
 }
 
-fn at_zone(now: i64, ns: i64, zone: Option<i64>) -> jiff::Zoned {
-    let ts = jiff::Timestamp::new(now, ns as i32).unwrap();
+fn at_zone(now: i64, ns: i64, zone: Option<i64>) -> gotime::Time {
+    let t = gotime::Time::unix(now, ns);
     match zone {
-        Some(z) => ts.to_zoned(jiff::tz::TimeZone::fixed(
-            jiff::tz::Offset::from_seconds(z as i32).unwrap(),
-        )),
-        None => ts.to_zoned(strip_protocol::gotime::local()),
+        Some(z) => t.in_zone(gotime::Zone::fixed("", z as i32)),
+        None => t.local(),
     }
 }
 

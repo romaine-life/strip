@@ -195,8 +195,6 @@ pub(crate) fn repo() -> Temp {
 }
 
 /// now at the Unix second s, in this PC's zone.
-pub(crate) fn at(s: i64) -> jiff::Zoned {
-    jiff::Timestamp::from_second(s)
-        .unwrap()
-        .to_zoned(strip_protocol::gotime::local())
+pub(crate) fn at(s: i64) -> gotime::Time {
+    gotime::Time::unix(s, 0).local()
 }

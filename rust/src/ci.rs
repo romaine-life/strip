@@ -48,7 +48,7 @@ pub fn ci_queued() -> String {
 /// held, or nothing runs, waits or is queued. A failed last read is what it last knew, dim,
 /// with how long ago that was; offline, it is dim with the PR part's offline icon. The part
 /// is its own range, CI_RANGE.
-pub fn ci_line(l: Option<&CILoad>, now: &jiff::Zoned, offline: bool) -> String {
+pub fn ci_line(l: Option<&CILoad>, now: &gotime::Time, offline: bool) -> String {
     let mut line = ci_text(l, now, offline);
     if line.is_empty() {
         return String::new();
@@ -59,11 +59,11 @@ pub fn ci_line(l: Option<&CILoad>, now: &jiff::Zoned, offline: bool) -> String {
     format!("#[range=user|{CI_RANGE}]{line}#[norange]")
 }
 
-fn ci_text(l: Option<&CILoad>, now: &jiff::Zoned, offline: bool) -> String {
+fn ci_text(l: Option<&CILoad>, now: &gotime::Time, offline: bool) -> String {
     let Some(l) = l else {
         return String::new();
     };
-    let now = clock::instant(now);
+    let now = now.clone();
     let failed = l.failed > 0 || offline;
     if l.failed > 0 && l.observed == 0 {
         return format!("#[fg={CI_DIM_COLOUR}]{CI_ICON} {CI_READ_FAIL_ICON}#[fg=default]");

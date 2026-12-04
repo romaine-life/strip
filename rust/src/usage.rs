@@ -4,7 +4,7 @@ use gojson::{RawMessage, go_struct};
 use gotime::Time;
 
 use crate::strip::Store;
-use crate::{Error, clock, gostr, omit};
+use crate::{Error, gostr, omit};
 
 go_struct! {
     /// What the conversation's claude said of itself as its last turn ended (ATC-96).
@@ -156,8 +156,8 @@ impl Limits {
 
     /// The reading no longer says how the account stands: it has no window, or one has
     /// started again since.
-    pub fn due(&self, now: &jiff::Zoned) -> bool {
-        let now = clock::instant(now);
+    pub fn due(&self, now: &gotime::Time) -> bool {
+        let now = now.clone();
         let mut any = false;
         for (_, w) in self.windows() {
             let Some(w) = w else { continue };
@@ -262,7 +262,7 @@ pub fn usage_line(
     u: Option<&Usage>,
     l: Option<&Limits>,
     b: Option<&Balance>,
-    now: &jiff::Zoned,
+    now: &gotime::Time,
 ) -> String {
     let mut groups = Vec::new();
     if let Some(u) = u
@@ -293,7 +293,7 @@ pub fn usage_line(
         groups.push(balance_line(b));
     }
     if let Some(l) = l {
-        let instant = clock::instant(now);
+        let instant = now.clone();
         let mut parts = Vec::new();
         if l.five_hour.is_none() {
             parts.push(format!("#[fg={USAGE_DIM}]{FIVE_HOUR_ICON} ∞#[fg=default]"));
@@ -354,10 +354,10 @@ pub(crate) fn compact_tokens(n: i64) -> String {
 
 /// When a window starts again, in now's zone: the time alone within a day, else the weekday
 /// too; on the hour, the hour alone (8am).
-pub(crate) fn reset_time(at: &Time, now: &jiff::Zoned) -> String {
-    let shown = clock::shown_in(at, now.time_zone());
+pub(crate) fn reset_time(at: &Time, now: &gotime::Time) -> String {
+    let shown = at.in_zone(now.zone().clone());
     let clock = gostr::to_lower(&shown.format("3:04PM")).replacen(":00", "", 1);
-    if at.sub(&clock::instant(now)).0 < 24 * 3_600_000_000_000 {
+    if at.sub(&now.clone()).0 < 24 * 3_600_000_000_000 {
         return clock;
     }
     format!("{} {clock}", shown.format("Mon"))

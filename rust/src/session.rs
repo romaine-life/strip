@@ -167,7 +167,7 @@ impl Store {
                 }
             })
             .map_err(|e| Error(e.to_string()))?;
-            let now = crate::clock::now().timestamp().as_second();
+            let now = crate::clock::now().unix_secs();
             'next: for id in named {
                 for t in m.state.tickets.iter_mut() {
                     if t.id == id || t.key == id {

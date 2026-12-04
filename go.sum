@@ -4,8 +4,8 @@ forgejo.romaine.life/romaine-life/netclient v0.1.2 h1:fftF7ok2udzLffgAbDJbH6T2ZO
 forgejo.romaine.life/romaine-life/netclient v0.1.2/go.mod h1:kBy//rRAWIAPqiZIlO2yjVmu0fLRU7D/HU3olHbGRkI=
 forgejo.romaine.life/romaine-life/strip-protocol v0.1.18 h1:N3sK3PQNJvzAQ9+W+bb04237ydjTTKmxMnKtkl2nXaI=
 forgejo.romaine.life/romaine-life/strip-protocol v0.1.18/go.mod h1:Lmj3gMy2qieMid+tIIbxgOWJNgy1ubpl8CLW2dCDtcs=
-forgejo.romaine.life/romaine-life/strip-store v0.1.20 h1:K2sgnySLTL97VsQt30XicZk0s8eULWyKDZkRHXmiw3w=
-forgejo.romaine.life/romaine-life/strip-store v0.1.20/go.mod h1:cfP7WcjNQuBXkbsrNArMj1gQcmzwjg5lk45+aYy1rl0=
+forgejo.romaine.life/romaine-life/strip-store v0.1.21 h1:jp8kD8mGQs+ftQW6JorXddMDvfQ2L29T539SoYXghOg=
+forgejo.romaine.life/romaine-life/strip-store v0.1.21/go.mod h1:cfP7WcjNQuBXkbsrNArMj1gQcmzwjg5lk45+aYy1rl0=
 forgejo.romaine.life/romaine-life/transcript v0.1.1 h1:4MTzrFr2cqZp/Ihaw1+fLvkwp+MSRCDAW+5CjOLDjck=
 forgejo.romaine.life/romaine-life/transcript v0.1.1/go.mod h1:87EQPPDJkJXj9g2imET7vfyEcWoawPclK1u3lgZ7fAg=
 github.com/99designs/go-keychain v0.0.0-20191008050251-8e49817e8af4 h1:/vQbFIOMbk2FiG/kXiLl8BRyzTWDw7gX/Hz7Dd5eDMs=

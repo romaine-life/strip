@@ -3,9 +3,9 @@
 use super::fake_work_packages;
 use super::workpackage_test::STATUS_LIST;
 use crate::{
-    NewProject, NewWorkPackage, ProjectChange, ProjectRow, Search, create_project,
+    NewProject, NewWorkPackage, ProjectChange, ProjectRow, ProjectView, Search, create_project,
     create_project_from, create_work_package, edit_comment, find_work_packages, list_projects,
-    relate_work_packages, rename_project, set_project, unrelate_work_packages,
+    relate_work_packages, rename_project, set_project, show_project, unrelate_work_packages,
 };
 
 const PROJECT_LIST: &str = r#"{"_embedded":{"elements":[
@@ -481,4 +481,42 @@ fn set_project_moves_it_and_changes_its_description() {
         set_project("NOPE", &top).is_err(),
         "changed a project that isn't there"
     );
+}
+
+#[test]
+fn show_project_gives_its_parent_and_description() {
+    let _l = super::lock();
+    let f = fake_work_packages(&[
+        ("GET /projects?pageSize=1000", JOURNAL_LIST),
+        (
+            "GET /projects/21",
+            r##"{"identifier":"JPP","name":"Pocket","description":{"format":"markdown","raw":"# Pocket\n\nWhat I carry.\n","html":"<h1>Pocket</h1>"},"_links":{"parent":{"href":"/api/v3/projects/20","title":"Journals"}}}"##,
+        ),
+        (
+            "GET /projects/7",
+            r#"{"identifier":"AGT","name":"agent-tools","description":{"raw":null},"_links":{"parent":{"href":null}}}"#,
+        ),
+    ]);
+    assert_eq!(
+        show_project("pocket").unwrap(),
+        ProjectView {
+            identifier: "JPP".into(),
+            name: "Pocket".into(),
+            parent: "Journals".into(),
+            parent_identifier: "JOURNALS".into(),
+            description: "# Pocket\n\nWhat I carry.\n".into(),
+        }
+    );
+    let c = f.last();
+    assert!(c.method == "GET" && c.path == "/projects/21", "{c:?}");
+    assert_eq!(
+        show_project("AGT").unwrap(),
+        ProjectView {
+            identifier: "AGT".into(),
+            name: "agent-tools".into(),
+            ..Default::default()
+        }
+    );
+    let err = show_project("nowhere").unwrap_err();
+    assert!(err.0.contains(r#"no project "nowhere""#), "{err}");
 }

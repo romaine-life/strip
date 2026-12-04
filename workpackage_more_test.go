@@ -291,3 +291,24 @@ func TestSetProjectMovesItAndChangesItsDescription(t *testing.T) {
 		t.Fatal("changed a project that isn't there")
 	}
 }
+
+func TestShowProjectGivesItsParentAndDescription(t *testing.T) {
+	calls := fakeWorkPackages(t, map[string]string{
+		"GET /projects?pageSize=1000": journalList,
+		"GET /projects/21":            `{"identifier":"JPP","name":"Pocket","description":{"format":"markdown","raw":"# Pocket\n\nWhat I carry.\n","html":"<h1>Pocket</h1>"},"_links":{"parent":{"href":"/api/v3/projects/20","title":"Journals"}}}`,
+		"GET /projects/7":             `{"identifier":"AGT","name":"agent-tools","description":{"raw":null},"_links":{"parent":{"href":null}}}`,
+	})
+	p, err := ShowProject("pocket")
+	if err != nil || p != (ProjectView{"JPP", "Pocket", "Journals", "JOURNALS", "# Pocket\n\nWhat I carry.\n"}) {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if c := (*calls)[len(*calls)-1]; c.method != "GET" || c.path != "/projects/21" {
+		t.Fatal(c)
+	}
+	if p, err := ShowProject("AGT"); err != nil || p != (ProjectView{Identifier: "AGT", Name: "agent-tools"}) {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if _, err := ShowProject("nowhere"); err == nil || !strings.Contains(err.Error(), `no project "nowhere"`) {
+		t.Fatal(err)
+	}
+}

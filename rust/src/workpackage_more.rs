@@ -5,9 +5,9 @@ use gojson::go_struct;
 use serde_json::json;
 
 use crate::strip::Ticket;
-use crate::ticket::{Nothing, WorkPackage, open_project};
+use crate::ticket::{Nothing, RawText, WorkPackage, open_project};
 use crate::workpackage::{
-    NamedList, Project, check_id, pick_project, project_href, projects, status_href,
+    NamedList, ParentLinks, Project, check_id, pick_project, project_href, projects, status_href,
 };
 use crate::{Error, gostr};
 
@@ -534,4 +534,55 @@ pub fn edit_comment(activity: i64, text: &str) -> Result<(), Error> {
         Some(&json!({"comment": text})),
         Some(&mut done),
     )
+}
+
+/// One project in full, as work-item-management project shows it: `parent` and
+/// `parent_identifier` are "" at the top, and `description` is its markdown as written.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ProjectView {
+    pub identifier: String,
+    pub name: String,
+    pub parent: String,
+    pub parent_identifier: String,
+    pub description: String,
+}
+
+go_struct! {
+    struct ShownProject as "struct { Identifier string \"json:\\\"identifier\\\"\"; Name string \"json:\\\"name\\\"\"; Description struct { Raw string \"json:\\\"raw\\\"\" } \"json:\\\"description\\\"\"; Links struct { Parent struct { Href string \"json:\\\"href\\\"\"; Title string \"json:\\\"title\\\"\" } \"json:\\\"parent\\\"\" } \"json:\\\"_links\\\"\" }" {
+        pub identifier: String = "identifier" as "string",
+        pub name: String = "name" as "string",
+        pub description: RawText = "description" as "struct { Raw string \"json:\\\"raw\\\"\" }",
+        pub links: ParentLinks = "_links" as "struct { Parent struct { Href string \"json:\\\"href\\\"\"; Title string \"json:\\\"title\\\"\" } \"json:\\\"parent\\\"\" }",
+    }
+}
+
+/// Reads a project, by identifier or name, with its parent and description. A session
+/// opened for a journal reads what the journal covers from it (SES-453).
+pub fn show_project(name: &str) -> Result<ProjectView, Error> {
+    let all = projects()?;
+    let p = pick_project(&all, name)?;
+    let mut got = ShownProject::default();
+    let path = p
+        .href
+        .strip_prefix("/api/v3")
+        .unwrap_or(&p.href)
+        .to_string();
+    open_project("GET", &path, None, Some(&mut got))?;
+    let r = row(
+        &all,
+        &Project {
+            identifier: got.identifier,
+            name: got.name,
+            parent_href: got.links.parent.href,
+            parent_title: got.links.parent.title,
+            ..Default::default()
+        },
+    );
+    Ok(ProjectView {
+        identifier: r.identifier,
+        name: r.name,
+        parent: r.parent,
+        parent_identifier: r.parent_identifier,
+        description: got.description.raw,
+    })
 }

@@ -84,9 +84,10 @@ pub use workpackage::{
     comment_work_package, set_work_package, show_work_package, work_package_status,
 };
 pub use workpackage_more::{
-    FoundWorkPackage, NewProject, NewWorkPackage, ProjectChange, ProjectRow, Search,
+    FoundWorkPackage, NewProject, NewWorkPackage, ProjectChange, ProjectRow, ProjectView, Search,
     create_project, create_project_from, create_work_package, edit_comment, find_work_packages,
-    list_projects, relate_work_packages, rename_project, set_project, unrelate_work_packages,
+    list_projects, relate_work_packages, rename_project, set_project, show_project,
+    unrelate_work_packages,
 };
 
 /// Go's omitempty, as serde's skip_serializing_if takes it.

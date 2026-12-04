@@ -349,6 +349,20 @@ struct RowGo {
     parent_identifier: String,
 }
 
+#[derive(Serialize)]
+struct ViewGo {
+    #[serde(rename = "Identifier")]
+    identifier: String,
+    #[serde(rename = "Name")]
+    name: String,
+    #[serde(rename = "Parent")]
+    parent: String,
+    #[serde(rename = "ParentIdentifier")]
+    parent_identifier: String,
+    #[serde(rename = "Description")]
+    description: String,
+}
+
 fn row(p: ProjectRow) -> RowGo {
     RowGo {
         identifier: p.identifier,
@@ -436,6 +450,15 @@ fn run_wp(w: &WpIn) -> String {
             })
             .map(|p| js(&row(p))),
         ),
+        "showProject" => or_err(show_project(&a[3]).map(|p| {
+            js(&ViewGo {
+                identifier: p.identifier,
+                name: p.name,
+                parent: p.parent,
+                parent_identifier: p.parent_identifier,
+                description: p.description,
+            })
+        })),
         "setProject" => or_err(
             set_project(
                 &a[3],

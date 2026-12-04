@@ -432,3 +432,40 @@ func EditComment(activity int, text string) error {
 	var done struct{}
 	return openProject("PATCH", fmt.Sprintf("/activities/%d", activity), map[string]any{"comment": text}, &done)
 }
+
+// ProjectView is one project in full, as work-item-management project shows it: Parent
+// and ParentIdentifier are "" at the top, and Description is its markdown as written.
+type ProjectView struct {
+	Identifier, Name, Parent, ParentIdentifier, Description string
+}
+
+// ShowProject reads a project, by identifier or name, with its parent and description. A
+// session opened for a journal reads what the journal covers from it (SES-453).
+func ShowProject(name string) (ProjectView, error) {
+	all, err := projects()
+	if err != nil {
+		return ProjectView{}, err
+	}
+	p, err := pickProject(all, name)
+	if err != nil {
+		return ProjectView{}, err
+	}
+	var got struct {
+		Identifier  string `json:"identifier"`
+		Name        string `json:"name"`
+		Description struct {
+			Raw string `json:"raw"`
+		} `json:"description"`
+		Links struct {
+			Parent struct {
+				Href  string `json:"href"`
+				Title string `json:"title"`
+			} `json:"parent"`
+		} `json:"_links"`
+	}
+	if err := openProject("GET", strings.TrimPrefix(p.Href, "/api/v3"), nil, &got); err != nil {
+		return ProjectView{}, err
+	}
+	r := row(all, project{Identifier: got.Identifier, Name: got.Name, ParentHref: got.Links.Parent.Href, ParentTitle: got.Links.Parent.Title})
+	return ProjectView{Identifier: r.Identifier, Name: r.Name, Parent: r.Parent, ParentIdentifier: r.ParentIdentifier, Description: got.Description.Raw}, nil
+}

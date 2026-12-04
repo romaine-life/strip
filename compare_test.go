@@ -867,7 +867,7 @@ func wpReply(kind string) string {
 
 func wpScenario(norepo string) wpIn {
 	id := cpick("AGT-9", "SES-5", "agt 9", "501", "AGT-12345678")
-	in := wpIn{Fn: cpick("show", "set", "status", "comment", "create", "relate", "unrelate", "find", "list", "createProject", "setProject", "rename", "edit",
+	in := wpIn{Fn: cpick("show", "set", "status", "comment", "create", "relate", "unrelate", "find", "list", "createProject", "setProject", "showProject", "rename", "edit",
 		"readFollowUp", "dropFollowUp", "fileFollowUp", "session", "readTicket"), Flag: cmaybe(50), Replies: map[string]string{}}
 	in.Args = []string{id, cpick("AGT-58", "SES-120", "x"), cstr(80, "closed", "New", "Done", " rejected "), cstr(80, "agent-tools", "AGT", "Kelvin", "nowhere", "agt", "JPP", "journals"),
 		cstr(80, " Tools ", "two\nlines", "Agent-Tools"), cstr(60, "relates", "precedes", "blocks"), norepo}
@@ -892,6 +892,7 @@ func wpScenario(norepo string) wpIn {
 	in.Replies["POST /projects/21/work_packages"] = wpReply("wp")
 	for _, n := range []string{"3", "7", "8", "9", "10", "20", "21"} {
 		in.Replies["PATCH /projects/"+n] = cpick(`{"identifier":"JPP","name":"Pocket"}`, `{}`, `!refused`)
+		in.Replies["GET /projects/"+n] = cpick(`{"identifier":"JPP","name":"Pocket","description":{"format":"markdown","raw":"# Pocket\n\nWhat I carry.","html":"<h1>Pocket</h1>"},"_links":{"parent":{"href":"/api/v3/projects/20","title":"Journals"}}}`, `{"identifier":"AGT","name":"agent-tools","description":null,"_links":{"parent":{"href":null}}}`, `{"description":{"raw":5}}`, `!gone`)
 	}
 	in.Replies["GET /work_packages/schemas/77-1"] = wpReply("schema")
 	in.Replies["GET /work_packages/schemas/3-1"] = wpReply("schema")
@@ -935,6 +936,9 @@ func runWP(in wpIn) string {
 		return orErr(cj(p), err)
 	case "setProject":
 		p, err := SetProject(a[3], ProjectChange{Parent: cpickFixed(in.Flag, a[4], ""), Description: a[2], TopLevel: a[5] == "blocks"})
+		return orErr(cj(p), err)
+	case "showProject":
+		p, err := ShowProject(a[3])
 		return orErr(cj(p), err)
 	case "rename":
 		p, err := RenameProject(a[3], a[4])

@@ -99,6 +99,15 @@ const SessionProjectEnv = "AT_CLAUDE_PROJECT"
 // SessionProject is the project SessionProjectEnv names, "" when it names none.
 func SessionProject() string { return strings.TrimSpace(os.Getenv(SessionProjectEnv)) }
 
+// SessionWorkPackageEnv names, by its project-based ID, the open work package a session was
+// started to go on with: at-claude sets it on a session started from an item in its picker
+// (ATC-277), and the session hook makes that the session's work package in place of filing one
+// from its first message.
+const SessionWorkPackageEnv = "AT_CLAUDE_WORK_PACKAGE"
+
+// SessionWorkPackage is the work package SessionWorkPackageEnv names, "" when it names none.
+func SessionWorkPackage() string { return strings.TrimSpace(os.Getenv(SessionWorkPackageEnv)) }
+
 // sessionProject is the project a session's work package goes in: the one SessionProjectEnv
 // names, at any level and never the repo's in its place, else the repo's (projectFor).
 func sessionProject(cwd string) (int, string, error) {

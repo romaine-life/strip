@@ -350,6 +350,18 @@ struct RowGo {
 }
 
 #[derive(Serialize)]
+struct OpenGo {
+    #[serde(rename = "Key")]
+    key: String,
+    #[serde(rename = "Subject")]
+    subject: String,
+    #[serde(rename = "Status")]
+    status: String,
+    #[serde(rename = "Project")]
+    project: RowGo,
+}
+
+#[derive(Serialize)]
 struct ViewGo {
     #[serde(rename = "Identifier")]
     identifier: String,
@@ -450,6 +462,17 @@ fn run_wp(w: &WpIn) -> String {
             })
             .map(|p| js(&row(p))),
         ),
+        "openWork" => or_err(open_work().map(|all| {
+            jsv(&all
+                .into_iter()
+                .map(|w| OpenGo {
+                    key: w.key,
+                    subject: w.subject,
+                    status: w.status,
+                    project: row(w.project),
+                })
+                .collect::<Vec<_>>())
+        })),
         "showProject" => or_err(show_project(&a[3]).map(|p| {
             js(&ViewGo {
                 identifier: p.identifier,

@@ -133,6 +133,19 @@ pub fn session_project() -> String {
         .unwrap_or_default()
 }
 
+/// Names, by its project-based ID, the open work package a session was started to go on
+/// with: at-claude sets it on a session started from an item in its picker (ATC-277), and the
+/// session hook makes that the session's work package in place of filing one from its first
+/// message.
+pub const SESSION_WORK_PACKAGE_ENV: &str = "AT_CLAUDE_WORK_PACKAGE";
+
+/// The work package SESSION_WORK_PACKAGE_ENV names, "" when it names none.
+pub fn session_work_package() -> String {
+    std::env::var(SESSION_WORK_PACKAGE_ENV)
+        .map(|v| v.trim().to_string())
+        .unwrap_or_default()
+}
+
 /// The project a session's work package goes in: the one SESSION_PROJECT_ENV names, at any
 /// level and never the repo's in its place, else the repo's (project_for).
 fn session_project_for(cwd: &str) -> Result<(i64, String), Error> {

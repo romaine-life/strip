@@ -5,7 +5,7 @@ use gojson::go_struct;
 use serde_json::json;
 
 use crate::strip::Ticket;
-use crate::ticket::{Nothing, RawText, WorkPackage, open_project};
+use crate::ticket::{Href, Nothing, RawText, Title, WorkPackage, open_project};
 use crate::workpackage::{
     NamedList, ParentLinks, Project, check_id, pick_project, project_href, projects, status_href,
 };
@@ -275,6 +275,100 @@ pub fn find_work_packages(s: &Search) -> Result<Vec<FoundWorkPackage>, Error> {
             subject: wp.subject,
         })
         .collect())
+}
+
+/// An open work package as at-claude's session picker lists it under its project's repo
+/// (ATC-277).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct OpenWorkPackage {
+    pub key: String,
+    pub subject: String,
+    pub status: String,
+    pub project: ProjectRow,
+}
+
+/// How many work packages open_work asks OpenProject for at a time.
+const OPEN_WORK_PAGE: usize = 500;
+
+go_struct! {
+    pub(crate) struct OpenWorkLinks as "strip.openWorkLinks" {
+        pub status: Title = "status" as "struct { Title string \"json:\\\"title\\\"\" }",
+        pub project: Href = "project" as "struct { Href string \"json:\\\"href\\\"\" }",
+    }
+}
+
+go_struct! {
+    /// A work package as open_work asks for it.
+    pub(crate) struct OpenWork as "strip.openWork" {
+        pub display_id: String = "displayId" as "string",
+        pub subject: String = "subject" as "string",
+        pub links: OpenWorkLinks = "_links" as "strip.openWorkLinks",
+    }
+}
+
+go_struct! {
+    struct OpenWorkElements as "struct { Elements []strip.openWork \"json:\\\"elements\\\"\" }" {
+        pub elements: Vec<OpenWork> = "elements" as "[]strip.openWork",
+    }
+}
+
+go_struct! {
+    /// A page of open_work's answer.
+    struct OpenWorkFound as "strip.openWorkFound" {
+        pub total: i64 = "total" as "int",
+        pub embedded: OpenWorkElements = "_embedded" as "struct { Elements []strip.openWork \"json:\\\"elements\\\"\" }",
+    }
+}
+
+/// Lists every open work package, the one changed last first, each with its project. It asks
+/// OpenProject only for the fields it gives, which answers far faster than whole work
+/// packages: under a second for nine hundred of them, against fifteen.
+pub fn open_work() -> Result<Vec<OpenWorkPackage>, Error> {
+    let all = projects()?;
+    let f = String::from_utf8(gojson::marshal(&[filter("status", "o", &[])]).unwrap_or_default())
+        .unwrap_or_default();
+    let size = OPEN_WORK_PAGE.to_string();
+    let mut out = Vec::new();
+    let mut page = 1;
+    loop {
+        let offset = page.to_string();
+        let q = gostr::encode_query(&[
+            ("pageSize", &size),
+            ("offset", &offset),
+            ("filters", &f),
+            ("sortBy", r#"[["updatedAt","desc"]]"#),
+            (
+                "select",
+                "total,elements/displayId,elements/subject,elements/status,elements/project",
+            ),
+        ]);
+        let mut found = OpenWorkFound::default();
+        open_project(
+            "GET",
+            &format!("/work_packages?{q}"),
+            None,
+            Some(&mut found),
+        )?;
+        let n = found.embedded.elements.len();
+        for wp in found.embedded.elements {
+            let mut w = OpenWorkPackage {
+                key: wp.display_id,
+                subject: wp.subject,
+                status: wp.links.status.title,
+                ..Default::default()
+            };
+            for p in &all {
+                if p.href == wp.links.project.href {
+                    w.project = row(&all, p);
+                }
+            }
+            out.push(w);
+        }
+        if n < OPEN_WORK_PAGE || out.len() as i64 >= found.total {
+            return Ok(out);
+        }
+        page += 1;
+    }
 }
 
 /// One line of work-item-management projects: `parent` is the name of the project it sits

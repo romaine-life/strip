@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net/url"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -237,6 +238,72 @@ func FindWorkPackages(s Search) ([]FoundWorkPackage, error) {
 		out = append(out, FoundWorkPackage{Key: wp.DisplayID, Status: wp.Links.Status.Title, Project: wp.Links.Project.Title, Subject: wp.Subject})
 	}
 	return out, nil
+}
+
+// OpenWorkPackage is an open work package as at-claude's session picker lists it under its
+// project's repo (ATC-277).
+type OpenWorkPackage struct {
+	Key, Subject, Status string
+	Project              ProjectRow
+}
+
+// openWorkPage is how many work packages OpenWork asks OpenProject for at a time.
+const openWorkPage = 500
+
+// openWork is a work package as OpenWork asks for it.
+type openWork struct {
+	DisplayID string        `json:"displayId"`
+	Subject   string        `json:"subject"`
+	Links     openWorkLinks `json:"_links"`
+}
+
+type openWorkLinks struct {
+	Status struct {
+		Title string `json:"title"`
+	} `json:"status"`
+	Project struct {
+		Href string `json:"href"`
+	} `json:"project"`
+}
+
+// openWorkFound is a page of OpenWork's answer.
+type openWorkFound struct {
+	Total    int `json:"total"`
+	Embedded struct {
+		Elements []openWork `json:"elements"`
+	} `json:"_embedded"`
+}
+
+// OpenWork lists every open work package, the one changed last first, each with its project.
+// It asks OpenProject only for the fields it gives, which answers far faster than whole work
+// packages: under a second for nine hundred of them, against fifteen.
+func OpenWork() ([]OpenWorkPackage, error) {
+	all, err := projects()
+	if err != nil {
+		return nil, err
+	}
+	f, _ := json.Marshal([]map[string]any{filter("status", "o")})
+	var out []OpenWorkPackage
+	for page := 1; ; page++ {
+		q := url.Values{"pageSize": {strconv.Itoa(openWorkPage)}, "offset": {strconv.Itoa(page)}, "filters": {string(f)},
+			"sortBy": {`[["updatedAt","desc"]]`}, "select": {"total,elements/displayId,elements/subject,elements/status,elements/project"}}
+		var found openWorkFound
+		if err := openProject("GET", "/work_packages?"+q.Encode(), nil, &found); err != nil {
+			return nil, err
+		}
+		for _, wp := range found.Embedded.Elements {
+			w := OpenWorkPackage{Key: wp.DisplayID, Subject: wp.Subject, Status: wp.Links.Status.Title}
+			for _, p := range all {
+				if p.Href == wp.Links.Project.Href {
+					w.Project = row(all, p)
+				}
+			}
+			out = append(out, w)
+		}
+		if len(found.Embedded.Elements) < openWorkPage || len(out) >= found.Total {
+			return out, nil
+		}
+	}
 }
 
 // ProjectRow is one line of work-item-management projects: Parent is the name of the

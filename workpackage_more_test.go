@@ -126,6 +126,50 @@ func TestFindFiltersByWhatItWasGiven(t *testing.T) {
 	}
 }
 
+// openWorkReply is a page of OpenWork's answer: n work packages in agent-tools, from AGT-from,
+// of total in all.
+func openWorkReply(from, n, total int) string {
+	var els []string
+	for i := from; i < from+n; i++ {
+		els = append(els, fmt.Sprintf(`{"displayId":"AGT-%d","subject":"Work %d","_links":{"status":{"title":"New"},"project":{"href":"/api/v3/projects/7"}}}`, i, i))
+	}
+	return fmt.Sprintf(`{"total":%d,"_embedded":{"elements":[%s]}}`, total, strings.Join(els, ","))
+}
+
+// openWorkPath is the call OpenWork makes for a page.
+func openWorkPath(page int) string {
+	f := `[{"status":{"operator":"o","values":[]}}]`
+	return "/work_packages?" + url.Values{"pageSize": {"500"}, "offset": {fmt.Sprint(page)}, "filters": {f},
+		"sortBy": {`[["updatedAt","desc"]]`}, "select": {"total,elements/displayId,elements/subject,elements/status,elements/project"}}.Encode()
+}
+
+func TestOpenWorkGivesEachItsProjectAndReadsEveryPage(t *testing.T) {
+	last := `{"total":502,"_embedded":{"elements":[
+		{"displayId":"AGT-500","subject":"Work 500","_links":{"status":{"title":"In progress"},"project":{"href":"/api/v3/projects/7"}}},
+		{"displayId":"ANS-1","subject":"Playbook","_links":{"status":{"title":"New"},"project":{"href":"/api/v3/projects/9"}}}]}}`
+	calls := fakeWorkPackages(t, map[string]string{
+		"GET /projects?pageSize=1000": projectList,
+		"GET " + openWorkPath(1):      openWorkReply(0, 500, 502),
+		"GET " + openWorkPath(2):      last,
+	})
+	got, err := OpenWork()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(*calls) != 3 || len(got) != 502 {
+		t.Fatalf("%d calls, %d work packages", len(*calls), len(got))
+	}
+	if w := got[0]; w.Key != "AGT-0" || w.Subject != "Work 0" || w.Status != "New" || w.Project.Name != "agent-tools" || w.Project.ParentIdentifier != "" {
+		t.Fatalf("first: %+v", w)
+	}
+	if w := got[500]; w.Status != "In progress" {
+		t.Fatalf("second page's first: %+v", w)
+	}
+	if w := got[501]; w.Project.Identifier != "ANS" || w.Project.Parent != "EA" {
+		t.Fatalf("a child project's: %+v", w)
+	}
+}
+
 func TestProjectsAreListedByNameWithTheirParent(t *testing.T) {
 	fakeWorkPackages(t, map[string]string{"GET /projects?pageSize=1000": projectList})
 	all, err := ListProjects()

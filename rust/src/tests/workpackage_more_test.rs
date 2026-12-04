@@ -5,7 +5,8 @@ use super::workpackage_test::STATUS_LIST;
 use crate::{
     NewProject, NewWorkPackage, ProjectChange, ProjectRow, ProjectView, Search, create_project,
     create_project_from, create_work_package, edit_comment, find_work_packages, list_projects,
-    relate_work_packages, rename_project, set_project, show_project, unrelate_work_packages,
+    open_work, relate_work_packages, rename_project, set_project, show_project,
+    unrelate_work_packages,
 };
 
 const PROJECT_LIST: &str = r#"{"_embedded":{"elements":[
@@ -227,6 +228,74 @@ fn find_filters_by_what_it_was_given() {
         filters_of(&f.last().path),
         r#"[{"status":{"operator":"o","values":[]}}]"#,
         "open search"
+    );
+}
+
+/// A page of open_work's answer: n work packages in agent-tools, from AGT-from, of total in all.
+fn open_work_reply(from: usize, n: usize, total: usize) -> String {
+    let els: Vec<String> = (from..from + n)
+        .map(|i| format!(r#"{{"displayId":"AGT-{i}","subject":"Work {i}","_links":{{"status":{{"title":"New"}},"project":{{"href":"/api/v3/projects/7"}}}}}}"#))
+        .collect();
+    format!(
+        r#"{{"total":{total},"_embedded":{{"elements":[{}]}}}}"#,
+        els.join(",")
+    )
+}
+
+fn open_work_path(page: usize) -> String {
+    let page = page.to_string();
+    format!(
+        "/work_packages?{}",
+        crate::gostr::encode_query(&[
+            ("pageSize", "500"),
+            ("offset", &page),
+            ("filters", r#"[{"status":{"operator":"o","values":[]}}]"#),
+            ("sortBy", r#"[["updatedAt","desc"]]"#),
+            (
+                "select",
+                "total,elements/displayId,elements/subject,elements/status,elements/project"
+            ),
+        ])
+    )
+}
+
+#[test]
+fn open_work_gives_each_its_project_and_reads_every_page() {
+    let _l = super::lock();
+    let last = r#"{"total":502,"_embedded":{"elements":[
+		{"displayId":"AGT-500","subject":"Work 500","_links":{"status":{"title":"In progress"},"project":{"href":"/api/v3/projects/7"}}},
+		{"displayId":"ANS-1","subject":"Playbook","_links":{"status":{"title":"New"},"project":{"href":"/api/v3/projects/9"}}}]}}"#;
+    let first = open_work_reply(0, 500, 502);
+    let (p1, p2) = (
+        format!("GET {}", open_work_path(1)),
+        format!("GET {}", open_work_path(2)),
+    );
+    let f = fake_work_packages(&[
+        ("GET /projects?pageSize=1000", PROJECT_LIST),
+        (&p1, &first),
+        (&p2, last),
+    ]);
+    let got = open_work().unwrap();
+    assert!(
+        f.calls().len() == 3 && got.len() == 502,
+        "{} calls, {} work packages",
+        f.calls().len(),
+        got.len()
+    );
+    let w = &got[0];
+    assert!(
+        w.key == "AGT-0"
+            && w.subject == "Work 0"
+            && w.status == "New"
+            && w.project.name == "agent-tools"
+            && w.project.parent_identifier.is_empty(),
+        "first: {w:?}"
+    );
+    assert_eq!(got[500].status, "In progress", "second page's first");
+    let w = &got[501];
+    assert!(
+        w.project.identifier == "ANS" && w.project.parent == "EA",
+        "a child project's: {w:?}"
     );
 }
 

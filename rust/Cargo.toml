@@ -12,7 +12,7 @@ name = "strip"
 
 [dependencies]
 # The records and the call to strip-owner.
-strip-protocol = { git = "https://forgejo.romaine.life/romaine-life/strip-protocol", tag = "v0.1.16" }
+strip-protocol = { git = "https://forgejo.romaine.life/romaine-life/strip-protocol", tag = "v0.1.17" }
 # Go's encoding/json, byte for byte: the strip's state is shared with Go programs.
 gojson = { git = "https://forgejo.romaine.life/romaine-life/gojson", tag = "v0.1.0" }
 # Go's time.Time: now in Go's Local, limits' resets, a report's reading and comments' stamps;
@@ -29,8 +29,8 @@ serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1"
 regex = "1"
 # Go's strings, case, EqualFold and %q, and Go's path/filepath, as the house's shared crates.
-gostrings = { git = "https://forgejo.romaine.life/romaine-life/gostrings", tag = "v0.1.1" }
-gopath = { git = "https://forgejo.romaine.life/romaine-life/gopath", tag = "v0.1.1" }
+gostrings = { git = "https://forgejo.romaine.life/romaine-life/gostrings", tag = "v0.1.4" }
+gopath = { git = "https://forgejo.romaine.life/romaine-life/gopath", tag = "v0.1.3" }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", features = ["Win32_Foundation", "Win32_System_Threading"] }
@@ -40,4 +40,4 @@ libc = "0.2"
 
 [dev-dependencies]
 # A strip-owner server in the test's own process, as the Go's tests run one.
-strip-store = { git = "https://forgejo.romaine.life/romaine-life/strip-store", tag = "v0.1.17" }
+strip-store = { git = "https://forgejo.romaine.life/romaine-life/strip-store", tag = "v0.1.18" }

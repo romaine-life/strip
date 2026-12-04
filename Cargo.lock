@@ -26,11 +26,12 @@ checksum = "1505bd5d3d116872e7271a6d4e16d81d0c8570876c8de68093a09ac269d8aac0"
 [[package]]
 name = "auth-client"
 version = "0.1.0"
-source = "git+https://forgejo.romaine.life/romaine-life/auth-client?tag=v0.1.5#6523ae9b11f9f332e97e9a7952e16fe14d8eca30"
+source = "git+https://forgejo.romaine.life/romaine-life/auth-client?tag=v0.1.7#f227f96e0431b89b1436252cde9729711cd7ee67"
 dependencies = [
  "base64",
  "fastrand",
  "getrandom 0.3.4",
+ "gojson",
  "netclient",
  "serde",
  "serde_json",
@@ -695,12 +696,13 @@ dependencies = [
 [[package]]
 name = "netclient"
 version = "0.1.0"
-source = "git+https://forgejo.romaine.life/romaine-life/netclient?tag=v0.1.4#840b9808a37f4865a0b944c67582b3552a487e6c"
+source = "git+https://forgejo.romaine.life/romaine-life/netclient?tag=v0.1.7#8cc24607980aba381644696b4cdb00df1f3e7e3a"
 dependencies = [
  "bytes",
  "fastrand",
  "flate2",
  "futures",
+ "gostrings",
  "http",
  "http-body-util",
  "hyper",

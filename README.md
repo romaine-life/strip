@@ -15,6 +15,12 @@ Three tools share it:
   (`ShowWorkPackage`, `SetWorkPackage`, `CommentWorkPackage`, `RelateWorkPackages`, ...), with
   the ticket the strip shows (`Store`, `Ticket`, `TicketName`, `TicketURL`).
 
+A session's work package (`OpenSessionTicket`) goes in the top-level project named for its
+repo, unless `AT_CLAUDE_PROJECT` (`SessionProjectEnv`) names a project by identifier or name:
+at-claude sets it on a session it opens for a journal, and the entry is filed in that
+journal's project, a child of Journals. A name OpenProject doesn't have is an error, never the
+repo's project instead ([SES-453](https://openproject.home.romaine.life/wp/SES-453)).
+
 `haiku` (`forgejo.romaine.life/romaine-life/strip/haiku`) asks a small model a one-shot question
 through the Claude Code running the caller's hook; the strip and tmux-strip use it.
 

@@ -541,6 +541,7 @@ func TestCompare(t *testing.T) {
 		t.Skip("CMP_DIR not set")
 	}
 	t.Setenv("STRIP_TICKETS", "")
+	t.Setenv(SessionProjectEnv, "")
 	defer func(old func(int) bool) { Alive = old }(Alive)
 	Alive = cmpAlive
 	var cases []cmpCase
@@ -838,7 +839,9 @@ func wpReply(kind string) string {
 			{"id":7,"identifier":"AGT","name":"agent-tools","_links":{"parent":{"href":null,"title":null}}},
 			{"id":8,"identifier":"AGT2","name":"Agent-Tools","_links":{"parent":{"href":"/api/v3/projects/1","title":"EA"}}},
 			{"id":9,"identifier":"ANS","name":"ansible","_links":{"parent":{"href":"/api/v3/projects/1","title":"EA"}}},
-			{"id":10,"identifier":"KEL","name":"Kelvin","_links":{}}]}}`, `{"_embedded":{"elements":[]}}`, `{"_embedded":{"elements":"x"}}`, `!down`)
+			{"id":10,"identifier":"KEL","name":"Kelvin","_links":{}},
+			{"id":20,"identifier":"JOURNALS","name":"Journals","_links":{"parent":{"href":null}}},
+			{"id":21,"identifier":"JPP","name":"Pocket","_links":{"parent":{"href":"/api/v3/projects/20","title":"Journals"}}}]}}`, `{"_embedded":{"elements":[]}}`, `{"_embedded":{"elements":"x"}}`, `!down`)
 	case "statuses":
 		return cpick(`{"_embedded":{"elements":[{"name":"New","_links":{"self":{"href":"/api/v3/statuses/1"}}},{"name":"Closed","_links":{"self":{"href":"/api/v3/statuses/12"}}},{"name":"Rejected","_links":{"self":{"href":"/api/v3/statuses/14"}}}]}}`, `{}`, `!down`)
 	case "schema":
@@ -864,9 +867,9 @@ func wpReply(kind string) string {
 
 func wpScenario(norepo string) wpIn {
 	id := cpick("AGT-9", "SES-5", "agt 9", "501", "AGT-12345678")
-	in := wpIn{Fn: cpick("show", "set", "status", "comment", "create", "relate", "unrelate", "find", "list", "createProject", "rename", "edit",
+	in := wpIn{Fn: cpick("show", "set", "status", "comment", "create", "relate", "unrelate", "find", "list", "createProject", "setProject", "rename", "edit",
 		"readFollowUp", "dropFollowUp", "fileFollowUp", "session", "readTicket"), Flag: cmaybe(50), Replies: map[string]string{}}
-	in.Args = []string{id, cpick("AGT-58", "SES-120", "x"), cstr(80, "closed", "New", "Done", " rejected "), cstr(80, "agent-tools", "AGT", "Kelvin", "nowhere", "agt"),
+	in.Args = []string{id, cpick("AGT-58", "SES-120", "x"), cstr(80, "closed", "New", "Done", " rejected "), cstr(80, "agent-tools", "AGT", "Kelvin", "nowhere", "agt", "JPP", "journals"),
 		cstr(80, " Tools ", "two\nlines", "Agent-Tools"), cstr(60, "relates", "precedes", "blocks"), norepo}
 	for _, p := range []string{"/work_packages/" + id, "/work_packages/AGT-58", "/work_packages/SES-120", "/work_packages/x", "/work_packages/600", "/work_packages/700"} {
 		in.Replies["GET "+p] = wpReply("wp")
@@ -886,6 +889,10 @@ func wpScenario(norepo string) wpIn {
 	in.Replies["POST /projects/3/work_packages"] = wpReply("wp")
 	in.Replies["POST /projects"] = cpick(`{"id":77,"identifier":"NB","name":"nas-backup"}`, `!refused`)
 	in.Replies["POST /projects/77/work_packages"] = wpReply("wp")
+	in.Replies["POST /projects/21/work_packages"] = wpReply("wp")
+	for _, n := range []string{"3", "7", "8", "9", "10", "20", "21"} {
+		in.Replies["PATCH /projects/"+n] = cpick(`{"identifier":"JPP","name":"Pocket"}`, `{}`, `!refused`)
+	}
 	in.Replies["GET /work_packages/schemas/77-1"] = wpReply("schema")
 	in.Replies["GET /work_packages/schemas/3-1"] = wpReply("schema")
 	if cmaybe(20) {
@@ -924,7 +931,10 @@ func runWP(in wpIn) string {
 		all, err := ListProjects()
 		return orErr(cj(all), err)
 	case "createProject":
-		p, err := CreateProject(a[4], a[5], a[2])
+		p, err := CreateProjectFrom(NewProject{Name: a[4], Identifier: a[5], Description: a[2], Parent: cpickFixed(in.Flag, a[3], "")})
+		return orErr(cj(p), err)
+	case "setProject":
+		p, err := SetProject(a[3], ProjectChange{Parent: cpickFixed(in.Flag, a[4], ""), Description: a[2], TopLevel: a[5] == "blocks"})
 		return orErr(cj(p), err)
 	case "rename":
 		p, err := RenameProject(a[3], a[4])
@@ -940,6 +950,10 @@ func runWP(in wpIn) string {
 		f, err := FileFollowUp(FollowUpRequest{Title: a[4], Description: "d", Brief: " b ", Name: "a-b", Repo: cpickFixed(in.Flag, "", "agent-tools"), Dir: a[6]}, cpickFixed(in.Flag, a[0], ""))
 		return cj(f) + errText(err)
 	case "session":
+		if in.Flag {
+			os.Setenv(SessionProjectEnv, a[3])
+			defer os.Unsetenv(SessionProjectEnv)
+		}
 		t, project, err := OpenSessionTicket("s1", a[6], a[4]+"\n"+a[2])
 		return orErr(cj(t)+project, err)
 	case "readTicket":

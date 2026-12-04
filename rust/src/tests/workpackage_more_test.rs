@@ -3,8 +3,9 @@
 use super::fake_work_packages;
 use super::workpackage_test::STATUS_LIST;
 use crate::{
-    NewWorkPackage, Search, create_project, create_work_package, edit_comment, find_work_packages,
-    list_projects, relate_work_packages, rename_project, unrelate_work_packages,
+    NewProject, NewWorkPackage, ProjectChange, ProjectRow, Search, create_project,
+    create_project_from, create_work_package, edit_comment, find_work_packages, list_projects,
+    relate_work_packages, rename_project, set_project, unrelate_work_packages,
 };
 
 const PROJECT_LIST: &str = r#"{"_embedded":{"elements":[
@@ -310,5 +311,174 @@ fn rename_project_refuses_a_name_another_project_has() {
     assert!(
         rename_project("NOPE", "x").is_err(),
         "renamed a project that isn't there"
+    );
+}
+
+/// Journals, each a project under one top-level project (SES-453), and a top-level
+/// Agent-Tools that a journal of the same name would clash with at the top.
+const JOURNAL_LIST: &str = r#"{"_embedded":{"elements":[
+	{"id":20,"identifier":"JOURNALS","name":"Journals","_links":{"parent":{"href":null}}},
+	{"id":21,"identifier":"JPP","name":"Pocket","_links":{"parent":{"href":"/api/v3/projects/20","title":"Journals"}}},
+	{"id":7,"identifier":"AGT","name":"agent-tools","_links":{"parent":{"href":null}}},
+	{"id":22,"identifier":"AGT2","name":"Agent-Tools","_links":{"parent":{"href":"/api/v3/projects/20","title":"Journals"}}}]}}"#;
+
+fn project_row(identifier: &str, name: &str, parent: &str, parent_identifier: &str) -> ProjectRow {
+    ProjectRow {
+        identifier: identifier.into(),
+        name: name.into(),
+        parent: parent.into(),
+        parent_identifier: parent_identifier.into(),
+    }
+}
+
+#[test]
+fn listed_projects_name_their_parent_and_its_identifier() {
+    let _l = super::lock();
+    let _f = fake_work_packages(&[("GET /projects?pageSize=1000", JOURNAL_LIST)]);
+    assert_eq!(
+        list_projects().unwrap(),
+        vec![
+            project_row("AGT", "agent-tools", "", ""),
+            project_row("AGT2", "Agent-Tools", "Journals", "JOURNALS"),
+            project_row("JOURNALS", "Journals", "", ""),
+            project_row("JPP", "Pocket", "Journals", "JOURNALS"),
+        ]
+    );
+}
+
+#[test]
+fn create_project_under_a_parent() {
+    let _l = super::lock();
+    let f = fake_work_packages(&[
+        ("GET /projects?pageSize=1000", JOURNAL_LIST),
+        ("POST /projects", r#"{"identifier":"JTR","name":"Travel"}"#),
+    ]);
+    let p = create_project_from(&NewProject {
+        name: "Travel".into(),
+        identifier: "JTR".into(),
+        description: " Trips. ".into(),
+        parent: "journals".into(),
+    })
+    .unwrap();
+    assert_eq!(p, project_row("JTR", "Travel", "Journals", "JOURNALS"));
+    assert_eq!(
+        body(&f.last()),
+        r#"{"_links":{"parent":{"href":"/api/v3/projects/20"}},"description":{"format":"markdown","raw":"Trips."},"identifier":"JTR","name":"Travel"}"#,
+        "project body"
+    );
+    let err = create_project_from(&NewProject {
+        name: "Travel".into(),
+        parent: "nowhere".into(),
+        ..Default::default()
+    })
+    .unwrap_err();
+    assert!(
+        err.0.contains(r#"no project "nowhere""#),
+        "made a project under a parent that isn't there: {err}"
+    );
+    assert_eq!(
+        f.last().method,
+        "GET",
+        "asked OpenProject to make it anyway"
+    );
+}
+
+#[test]
+fn set_project_moves_it_and_changes_its_description() {
+    let _l = super::lock();
+    let f = fake_work_packages(&[
+        ("GET /projects?pageSize=1000", JOURNAL_LIST),
+        (
+            "PATCH /projects/7",
+            r#"{"identifier":"AGT","name":"agent-tools"}"#,
+        ),
+        (
+            "PATCH /projects/21",
+            r#"{"identifier":"JPP","name":"Pocket"}"#,
+        ),
+        (
+            "PATCH /projects/22",
+            r#"{"identifier":"AGT2","name":"Agent-Tools"}"#,
+        ),
+    ]);
+    let last = || {
+        let c = f.last();
+        format!("{} {} {}", c.method, c.path, body(&c))
+    };
+    let p = set_project(
+        "agt",
+        &ProjectChange {
+            parent: "Journals".into(),
+            description: " A journal. ".into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(p, project_row("AGT", "agent-tools", "Journals", "JOURNALS"));
+    assert_eq!(
+        last(),
+        r#"PATCH /projects/7 {"_links":{"parent":{"href":"/api/v3/projects/20"}},"description":{"format":"markdown","raw":"A journal."}}"#
+    );
+    // a description alone leaves the parent where it is, and says it
+    let p = set_project(
+        "JPP",
+        &ProjectChange {
+            description: "Pocket notes.".into(),
+            ..Default::default()
+        },
+    )
+    .unwrap();
+    assert_eq!(p, project_row("JPP", "Pocket", "Journals", "JOURNALS"));
+    assert_eq!(
+        last(),
+        r#"PATCH /projects/21 {"description":{"format":"markdown","raw":"Pocket notes."}}"#
+    );
+    let top = ProjectChange {
+        top_level: true,
+        ..Default::default()
+    };
+    assert_eq!(
+        set_project("JPP", &top).unwrap(),
+        project_row("JPP", "Pocket", "", "")
+    );
+    assert_eq!(
+        last(),
+        r#"PATCH /projects/21 {"_links":{"parent":{"href":null}}}"#
+    );
+    // at the top it would share agent-tools' name, which the strip finds a repo's project by
+    let err = set_project("AGT2", &top).unwrap_err();
+    assert!(
+        err.0.contains("project AGT,"),
+        "moved to the top beside a project of its name: {err}"
+    );
+    for c in [
+        ProjectChange::default(),
+        ProjectChange {
+            description: " ".into(),
+            ..Default::default()
+        },
+        ProjectChange {
+            parent: "AGT".into(),
+            top_level: true,
+            ..Default::default()
+        },
+    ] {
+        assert!(set_project("JPP", &c).is_err(), "changed it with {c:?}");
+    }
+    let err = set_project(
+        "JPP",
+        &ProjectChange {
+            parent: "nowhere".into(),
+            ..Default::default()
+        },
+    )
+    .unwrap_err();
+    assert!(
+        err.0.contains(r#"no project "nowhere""#),
+        "moved it under a project that isn't there: {err}"
+    );
+    assert!(
+        set_project("NOPE", &top).is_err(),
+        "changed a project that isn't there"
     );
 }

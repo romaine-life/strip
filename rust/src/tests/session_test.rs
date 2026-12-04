@@ -6,7 +6,7 @@ use serde_json::json;
 
 use super::{Fake, Temp, conversation, fake, fields, repo, use_records};
 use crate::session::repo_name;
-use crate::{Ticket, open_session_ticket};
+use crate::{SESSION_PROJECT_ENV, Ticket, open_session_ticket};
 
 /// Answers as OpenProject would, with the given top-level projects.
 fn fake_open_project(projects: &'static str) -> Fake {
@@ -236,4 +236,50 @@ fn own_work_package_closing_marks_the_conversation_until_the_next_message() {
     s.note_status(&own, true).unwrap();
     s.clear_closed().unwrap();
     assert_eq!(s.load().closed, "", "the next message");
+}
+
+/// A session at-claude opens for a journal files its entry in the journal's project, a
+/// child of Journals, wherever the repo it runs in (SES-453).
+#[test]
+fn session_project_env_files_in_the_named_project() {
+    let _l = super::lock();
+    let f = fake_open_project(
+        r#"{"_embedded":{"elements":[
+		{"id":2,"identifier":"AGT","name":"agent-tools","_links":{"parent":{"href":null}}},
+		{"id":20,"identifier":"JOURNALS","name":"Journals","_links":{"parent":{"href":null}}},
+		{"id":21,"identifier":"JPP","name":"Pocket","_links":{"parent":{"href":"/api/v3/projects/20","title":"Journals"}}}]}}"#,
+    );
+    let set = |v: &str| {
+        // SAFETY: the test holds LOCK.
+        unsafe { std::env::set_var(SESSION_PROJECT_ENV, v) };
+    };
+    let r = repo();
+    for named in ["JPP", " jpp ", "pocket"] {
+        set(named);
+        let (ticket, project) = open_session_ticket("session-1", &r.path(), "today").unwrap();
+        assert!(
+            ticket.key == "HOMECFG-199" && project == "Pocket",
+            "{named} {ticket:?} {project}"
+        );
+        assert_eq!(f.last().path, "/projects/21/work_packages", "{named}");
+    }
+    // a project it doesn't have is an error, never the repo's project instead
+    f.clear();
+    set("JNOPE");
+    let err = open_session_ticket("session-1", &r.path(), "today").unwrap_err();
+    assert!(
+        err.0.contains(SESSION_PROJECT_ENV) && err.0.contains(r#""JNOPE""#),
+        "{err}"
+    );
+    let calls = f.calls();
+    assert!(
+        calls.len() == 1 && calls[0].method == "GET",
+        "filed or made a project anyway: {calls:?}"
+    );
+    // set but blank is not set
+    set("  ");
+    let res = open_session_ticket("session-1", &r.path(), "today");
+    // SAFETY: the test holds LOCK.
+    unsafe { std::env::remove_var(SESSION_PROJECT_ENV) };
+    assert_eq!(res.unwrap().1, "agent-tools");
 }

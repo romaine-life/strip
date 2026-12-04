@@ -5,8 +5,10 @@ use gojson::go_struct;
 use serde_json::json;
 
 use crate::strip::Ticket;
-use crate::ticket::{Nothing, Title, WorkPackage, open_project};
-use crate::workpackage::{NamedList, check_id, project_href, status_href};
+use crate::ticket::{Nothing, WorkPackage, open_project};
+use crate::workpackage::{
+    NamedList, Project, check_id, pick_project, project_href, projects, status_href,
+};
 use crate::{Error, gostr};
 
 go_struct! {
@@ -275,55 +277,39 @@ pub fn find_work_packages(s: &Search) -> Result<Vec<FoundWorkPackage>, Error> {
         .collect())
 }
 
-/// One line of work-item-management projects.
+/// One line of work-item-management projects: `parent` is the name of the project it sits
+/// under and `parent_identifier` that project's identifier, both "" at the top.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct ProjectRow {
     pub identifier: String,
     pub name: String,
     pub parent: String,
+    pub parent_identifier: String,
 }
 
-go_struct! {
-    struct ParentTitle as "struct { Parent struct { Title string \"json:\\\"title\\\"\" } \"json:\\\"parent\\\"\" }" {
-        pub parent: Title = "parent" as "struct { Title string \"json:\\\"title\\\"\" }",
+/// p as a ProjectRow, its parent's identifier found in all.
+fn row(all: &[Project], p: &Project) -> ProjectRow {
+    let parent_identifier = if p.parent_href.is_empty() {
+        String::new()
+    } else {
+        all.iter()
+            .find(|q| q.href == p.parent_href)
+            .map(|q| q.identifier.clone())
+            .unwrap_or_default()
+    };
+    ProjectRow {
+        identifier: p.identifier.clone(),
+        name: p.name.clone(),
+        parent: p.parent_title.clone(),
+        parent_identifier,
     }
 }
 
-go_struct! {
-    struct ProjectRowElement as "struct { Identifier string \"json:\\\"identifier\\\"\"; Name string \"json:\\\"name\\\"\"; Links struct { Parent struct { Title string \"json:\\\"title\\\"\" } \"json:\\\"parent\\\"\" } \"json:\\\"_links\\\"\" }" {
-        pub identifier: String = "identifier" as "string",
-        pub name: String = "name" as "string",
-        pub links: ParentTitle = "_links" as "struct { Parent struct { Title string \"json:\\\"title\\\"\" } \"json:\\\"parent\\\"\" }",
-    }
-}
-
-go_struct! {
-    struct ProjectRowElements as "struct { Elements []struct { Identifier string \"json:\\\"identifier\\\"\"; Name string \"json:\\\"name\\\"\"; Links struct { Parent struct { Title string \"json:\\\"title\\\"\" } \"json:\\\"parent\\\"\" } \"json:\\\"_links\\\"\" } \"json:\\\"elements\\\"\" }" {
-        pub elements: Vec<ProjectRowElement> = "elements" as "[]struct { Identifier string \"json:\\\"identifier\\\"\"; Name string \"json:\\\"name\\\"\"; Links struct { Parent struct { Title string \"json:\\\"title\\\"\" } \"json:\\\"parent\\\"\" } \"json:\\\"_links\\\"\" }",
-    }
-}
-
-go_struct! {
-    struct ProjectRows as "struct { Embedded struct { Elements []struct { Identifier string \"json:\\\"identifier\\\"\"; Name string \"json:\\\"name\\\"\"; Links struct { Parent struct { Title string \"json:\\\"title\\\"\" } \"json:\\\"parent\\\"\" } \"json:\\\"_links\\\"\" } \"json:\\\"elements\\\"\" } \"json:\\\"_embedded\\\"\" }" {
-        pub embedded: ProjectRowElements = "_embedded" as "struct { Elements []struct { Identifier string \"json:\\\"identifier\\\"\"; Name string \"json:\\\"name\\\"\"; Links struct { Parent struct { Title string \"json:\\\"title\\\"\" } \"json:\\\"parent\\\"\" } \"json:\\\"_links\\\"\" } \"json:\\\"elements\\\"\" }",
-    }
-}
-
-/// Lists every project with its identifier, by name. Two names the same but for case keep
-/// the order OpenProject gave them, where Go's unstable sort may swap them.
+/// Lists every project with its identifier and its parent, by name; two names the same but
+/// for case keep the order OpenProject gave them.
 pub fn list_projects() -> Result<Vec<ProjectRow>, Error> {
-    let mut all = ProjectRows::default();
-    open_project("GET", "/projects?pageSize=1000", None, Some(&mut all))?;
-    let mut out: Vec<ProjectRow> = all
-        .embedded
-        .elements
-        .into_iter()
-        .map(|p| ProjectRow {
-            identifier: p.identifier,
-            name: p.name,
-            parent: p.links.parent.title,
-        })
-        .collect();
+    let all = projects()?;
+    let mut out: Vec<ProjectRow> = all.iter().map(|p| row(&all, p)).collect();
     gostr::sort_stable(&mut out, |a, b| {
         gostr::to_lower(&a.name) < gostr::to_lower(&b.name)
     });
@@ -337,6 +323,17 @@ go_struct! {
     }
 }
 
+/// A project create_project_from makes: an empty identifier lets OpenProject make one from the
+/// name, and an empty parent makes it a top-level project. `parent` is a project's
+/// identifier or name; `description` is markdown.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct NewProject {
+    pub name: String,
+    pub identifier: String,
+    pub description: String,
+    pub parent: String,
+}
+
 /// Makes a top-level project; identifier may be empty, for OpenProject to make one from the
 /// name.
 pub fn create_project(
@@ -344,22 +341,37 @@ pub fn create_project(
     identifier: &str,
     description: &str,
 ) -> Result<ProjectRow, Error> {
-    let name = name.trim();
+    create_project_from(&NewProject {
+        name: name.into(),
+        identifier: identifier.into(),
+        description: description.into(),
+        parent: String::new(),
+    })
+}
+
+/// Makes a project, under `parent` when one is named.
+pub fn create_project_from(n: &NewProject) -> Result<ProjectRow, Error> {
+    let name = n.name.trim();
     if name.is_empty() {
         return Err(Error("the project needs a name".into()));
     }
     let mut body = serde_json::Map::new();
     body.insert("name".into(), json!(name));
-    let identifier = identifier.trim();
+    let identifier = n.identifier.trim();
     if !identifier.is_empty() {
         body.insert("identifier".into(), json!(identifier));
     }
-    let d = description.trim();
+    let d = n.description.trim();
     if !d.is_empty() {
         body.insert(
             "description".into(),
             json!({"format": "markdown", "raw": d}),
         );
+    }
+    let mut parent = Project::default();
+    if !n.parent.trim().is_empty() {
+        parent = pick_project(&projects()?, &n.parent)?;
+        body.insert("_links".into(), json!({"parent": {"href": parent.href}}));
     }
     let mut made = Identified::default();
     open_project(
@@ -371,8 +383,74 @@ pub fn create_project(
     Ok(ProjectRow {
         identifier: made.identifier,
         name: made.name,
-        parent: String::new(),
+        parent: parent.name,
+        parent_identifier: parent.identifier,
     })
+}
+
+/// What set_project changes, an empty field left alone: `parent` moves the project under
+/// another (its identifier or name), `top_level` moves it out from under its parent, and
+/// `description` replaces its description (markdown).
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ProjectChange {
+    pub parent: String,
+    pub description: String,
+    pub top_level: bool,
+}
+
+/// Moves a project under another or to the top, and changes its description. A session's
+/// strip finds its repo's project among the top-level ones by name, so a move to the top is
+/// refused when another top-level project has the name.
+pub fn set_project(name: &str, c: &ProjectChange) -> Result<ProjectRow, Error> {
+    let (parent_name, description) = (c.parent.trim(), c.description.trim());
+    if !parent_name.is_empty() && c.top_level {
+        return Err(Error("give a parent or top level, not both".into()));
+    }
+    if parent_name.is_empty() && !c.top_level && description.is_empty() {
+        return Err(Error(
+            "nothing to change: give a parent, top level or a description".into(),
+        ));
+    }
+    let all = projects()?;
+    let mut p = pick_project(&all, name)?;
+    let mut body = serde_json::Map::new();
+    if !parent_name.is_empty() {
+        let parent = pick_project(&all, parent_name)?;
+        body.insert("_links".into(), json!({"parent": {"href": parent.href}}));
+        (p.parent_href, p.parent_title) = (parent.href, parent.name);
+    } else if c.top_level {
+        if let Some(q) = all.iter().find(|q| {
+            q.id != p.id && q.parent_href.is_empty() && gostr::equal_fold(&q.name, &p.name)
+        }) {
+            return Err(Error(format!(
+                "project {}, at the top level, is already named {}",
+                q.identifier,
+                gostr::quote(&q.name)
+            )));
+        }
+        body.insert("_links".into(), json!({"parent": {"href": null}}));
+        (p.parent_href, p.parent_title) = (String::new(), String::new());
+    }
+    if !description.is_empty() {
+        body.insert(
+            "description".into(),
+            json!({"format": "markdown", "raw": description}),
+        );
+    }
+    let mut changed = Identified::default();
+    let path = p
+        .href
+        .strip_prefix("/api/v3")
+        .unwrap_or(&p.href)
+        .to_string();
+    open_project(
+        "PATCH",
+        &path,
+        Some(&serde_json::Value::Object(body)),
+        Some(&mut changed),
+    )?;
+    (p.identifier, p.name) = (changed.identifier, changed.name);
+    Ok(row(&all, &p))
 }
 
 /// Gives a project a new name. A session's strip finds its repo's project by name, so a
@@ -412,6 +490,7 @@ pub fn rename_project(project: &str, name: &str) -> Result<ProjectRow, Error> {
         identifier: renamed.identifier,
         name: renamed.name,
         parent: String::new(),
+        parent_identifier: String::new(),
     })
 }
 

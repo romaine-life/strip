@@ -239,49 +239,73 @@ func FindWorkPackages(s Search) ([]FoundWorkPackage, error) {
 	return out, nil
 }
 
-// ProjectRow is one line of work-item-management projects.
+// ProjectRow is one line of work-item-management projects: Parent is the name of the
+// project it sits under and ParentIdentifier that project's identifier, both "" at the top.
 type ProjectRow struct {
-	Identifier, Name, Parent string
+	Identifier, Name, Parent, ParentIdentifier string
 }
 
-// ListProjects lists every project with its identifier, by name.
-func ListProjects() ([]ProjectRow, error) {
-	var all struct {
-		Embedded struct {
-			Elements []struct {
-				Identifier string `json:"identifier"`
-				Name       string `json:"name"`
-				Links      struct {
-					Parent struct {
-						Title string `json:"title"`
-					} `json:"parent"`
-				} `json:"_links"`
-			} `json:"elements"`
-		} `json:"_embedded"`
+// row is p as a ProjectRow, its parent's identifier found in all.
+func row(all []project, p project) ProjectRow {
+	r := ProjectRow{Identifier: p.Identifier, Name: p.Name, Parent: p.ParentTitle}
+	for _, q := range all {
+		if p.ParentHref != "" && q.Href == p.ParentHref {
+			r.ParentIdentifier = q.Identifier
+		}
 	}
-	if err := openProject("GET", "/projects?pageSize=1000", nil, &all); err != nil {
+	return r
+}
+
+// ListProjects lists every project with its identifier and its parent, by name.
+func ListProjects() ([]ProjectRow, error) {
+	all, err := projects()
+	if err != nil {
 		return nil, err
 	}
 	var out []ProjectRow
-	for _, p := range all.Embedded.Elements {
-		out = append(out, ProjectRow{Identifier: p.Identifier, Name: p.Name, Parent: p.Links.Parent.Title})
+	for _, p := range all {
+		out = append(out, row(all, p))
 	}
-	sort.Slice(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
+	sort.SliceStable(out, func(i, j int) bool { return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name) })
 	return out, nil
+}
+
+// NewProject is a project CreateProjectFrom makes: an empty Identifier lets OpenProject make
+// one from the name, and an empty Parent makes it a top-level project. Parent is a
+// project's identifier or name; Description is markdown.
+type NewProject struct {
+	Name, Identifier, Description, Parent string
 }
 
 // CreateProject makes a top-level project; identifier may be empty, for OpenProject to
 // make one from the name.
 func CreateProject(name, identifier, description string) (ProjectRow, error) {
-	if name = strings.TrimSpace(name); name == "" {
+	return CreateProjectFrom(NewProject{Name: name, Identifier: identifier, Description: description})
+}
+
+// CreateProjectFrom makes a project, under Parent when one is named.
+func CreateProjectFrom(n NewProject) (ProjectRow, error) {
+	name := strings.TrimSpace(n.Name)
+	if name == "" {
 		return ProjectRow{}, errors.New("the project needs a name")
 	}
 	body := map[string]any{"name": name}
-	if identifier = strings.TrimSpace(identifier); identifier != "" {
+	if identifier := strings.TrimSpace(n.Identifier); identifier != "" {
 		body["identifier"] = identifier
 	}
-	if d := strings.TrimSpace(description); d != "" {
+	if d := strings.TrimSpace(n.Description); d != "" {
 		body["description"] = map[string]string{"format": "markdown", "raw": d}
+	}
+	var parent project
+	if strings.TrimSpace(n.Parent) != "" {
+		all, err := projects()
+		if err != nil {
+			return ProjectRow{}, err
+		}
+		if parent, err = pickProject(all, n.Parent); err != nil {
+			return ProjectRow{}, err
+		}
+		body["_links"] = map[string]any{"parent": map[string]string{"href": parent.Href}}
 	}
 	var made struct {
 		Identifier string `json:"identifier"`
@@ -290,7 +314,66 @@ func CreateProject(name, identifier, description string) (ProjectRow, error) {
 	if err := openProject("POST", "/projects", body, &made); err != nil {
 		return ProjectRow{}, err
 	}
-	return ProjectRow{Identifier: made.Identifier, Name: made.Name}, nil
+	return ProjectRow{Identifier: made.Identifier, Name: made.Name, Parent: parent.Name, ParentIdentifier: parent.Identifier}, nil
+}
+
+// ProjectChange is what SetProject changes, an empty field left alone: Parent moves the
+// project under another (its identifier or name), TopLevel moves it out from under its
+// parent, and Description replaces its description (markdown).
+type ProjectChange struct {
+	Parent, Description string
+	TopLevel            bool
+}
+
+// SetProject moves a project under another or to the top, and changes its description.
+// A session's strip finds its repo's project among the top-level ones by name (projectFor),
+// so a move to the top is refused when another top-level project has the name.
+func SetProject(name string, c ProjectChange) (ProjectRow, error) {
+	parentName, description := strings.TrimSpace(c.Parent), strings.TrimSpace(c.Description)
+	if parentName != "" && c.TopLevel {
+		return ProjectRow{}, errors.New("give a parent or top level, not both")
+	}
+	if parentName == "" && !c.TopLevel && description == "" {
+		return ProjectRow{}, errors.New("nothing to change: give a parent, top level or a description")
+	}
+	all, err := projects()
+	if err != nil {
+		return ProjectRow{}, err
+	}
+	p, err := pickProject(all, name)
+	if err != nil {
+		return ProjectRow{}, err
+	}
+	body := map[string]any{}
+	switch {
+	case parentName != "":
+		parent, err := pickProject(all, parentName)
+		if err != nil {
+			return ProjectRow{}, err
+		}
+		body["_links"] = map[string]any{"parent": map[string]string{"href": parent.Href}}
+		p.ParentHref, p.ParentTitle = parent.Href, parent.Name
+	case c.TopLevel:
+		for _, q := range all {
+			if q.ID != p.ID && q.ParentHref == "" && strings.EqualFold(q.Name, p.Name) {
+				return ProjectRow{}, fmt.Errorf("project %s, at the top level, is already named %q", q.Identifier, q.Name)
+			}
+		}
+		body["_links"] = map[string]any{"parent": map[string]any{"href": nil}}
+		p.ParentHref, p.ParentTitle = "", ""
+	}
+	if description != "" {
+		body["description"] = map[string]string{"format": "markdown", "raw": description}
+	}
+	var changed struct {
+		Identifier string `json:"identifier"`
+		Name       string `json:"name"`
+	}
+	if err := openProject("PATCH", strings.TrimPrefix(p.Href, "/api/v3"), body, &changed); err != nil {
+		return ProjectRow{}, err
+	}
+	p.Identifier, p.Name = changed.Identifier, changed.Name
+	return row(all, p), nil
 }
 
 // RenameProject gives a project a new name. A session's strip finds its repo's project by

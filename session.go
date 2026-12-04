@@ -2,6 +2,7 @@ package strip
 
 import (
 	"fmt"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -90,10 +91,37 @@ func projectFor(repo string) (int, string, error) {
 	return made.ID, name, nil
 }
 
+// SessionProjectEnv names the project, by identifier or name, a session's work package is
+// filed in instead of its repo's: at-claude sets it on a session it opens for a journal,
+// whose work package is the entry, in the journal's project (SES-453).
+const SessionProjectEnv = "AT_CLAUDE_PROJECT"
+
+// SessionProject is the project SessionProjectEnv names, "" when it names none.
+func SessionProject() string { return strings.TrimSpace(os.Getenv(SessionProjectEnv)) }
+
+// sessionProject is the project a session's work package goes in: the one SessionProjectEnv
+// names, at any level and never the repo's in its place, else the repo's (projectFor).
+func sessionProject(cwd string) (int, string, error) {
+	named := SessionProject()
+	if named == "" {
+		return projectFor(repoName(cwd))
+	}
+	all, err := projects()
+	if err != nil {
+		return 0, "", err
+	}
+	p, err := pickProject(all, named)
+	if err != nil {
+		return 0, "", fmt.Errorf("%s names a project OpenProject doesn't have: %w", SessionProjectEnv, err)
+	}
+	return p.ID, p.Name, nil
+}
+
 // OpenSessionTicket files the work package a session goes towards (HOMECFG-71), from its
-// first message, in the project named for its repo, and says which project that is.
+// first message, in the project SessionProjectEnv names or else the one named for its
+// repo, and says which project that is.
 func OpenSessionTicket(session, cwd, message string) (*Ticket, string, error) {
-	project, name, err := projectFor(repoName(cwd))
+	project, name, err := sessionProject(cwd)
 	if err != nil {
 		return nil, "", err
 	}

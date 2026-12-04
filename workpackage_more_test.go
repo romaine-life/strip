@@ -2,6 +2,7 @@ package strip
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -194,5 +195,99 @@ func TestRenameProjectRefusesANameAnotherProjectHas(t *testing.T) {
 	}
 	if _, err := RenameProject("NOPE", "x"); err == nil {
 		t.Fatal("renamed a project that isn't there")
+	}
+}
+
+// Journals, each a project under one top-level project (SES-453), and a top-level
+// Agent-Tools that a journal of the same name would clash with at the top.
+const journalList = `{"_embedded":{"elements":[
+	{"id":20,"identifier":"JOURNALS","name":"Journals","_links":{"parent":{"href":null}}},
+	{"id":21,"identifier":"JPP","name":"Pocket","_links":{"parent":{"href":"/api/v3/projects/20","title":"Journals"}}},
+	{"id":7,"identifier":"AGT","name":"agent-tools","_links":{"parent":{"href":null}}},
+	{"id":22,"identifier":"AGT2","name":"Agent-Tools","_links":{"parent":{"href":"/api/v3/projects/20","title":"Journals"}}}]}}`
+
+func TestListedProjectsNameTheirParentAndItsIdentifier(t *testing.T) {
+	fakeWorkPackages(t, map[string]string{"GET /projects?pageSize=1000": journalList})
+	all, err := ListProjects()
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := fmt.Sprint(all)
+	if got != "[{AGT agent-tools  } {AGT2 Agent-Tools Journals JOURNALS} {JOURNALS Journals  } {JPP Pocket Journals JOURNALS}]" {
+		t.Fatal(got)
+	}
+}
+
+func TestCreateProjectUnderAParent(t *testing.T) {
+	calls := fakeWorkPackages(t, map[string]string{
+		"GET /projects?pageSize=1000": journalList,
+		"POST /projects":              `{"identifier":"JTR","name":"Travel"}`,
+	})
+	p, err := CreateProjectFrom(NewProject{Name: "Travel", Identifier: "JTR", Description: " Trips. ", Parent: "journals"})
+	if err != nil || p != (ProjectRow{"JTR", "Travel", "Journals", "JOURNALS"}) {
+		t.Fatalf("%+v %v", p, err)
+	}
+	b, _ := json.Marshal((*calls)[len(*calls)-1].body)
+	if string(b) != `{"_links":{"parent":{"href":"/api/v3/projects/20"}},"description":{"format":"markdown","raw":"Trips."},"identifier":"JTR","name":"Travel"}` {
+		t.Fatalf("project body %s", b)
+	}
+	if _, err := CreateProjectFrom(NewProject{Name: "Travel", Parent: "nowhere"}); err == nil || !strings.Contains(err.Error(), `no project "nowhere"`) {
+		t.Fatalf("made a project under a parent that isn't there: %v", err)
+	}
+	if n := len(*calls); (*calls)[n-1].method != "GET" {
+		t.Fatal("asked OpenProject to make it anyway")
+	}
+}
+
+func TestSetProjectMovesItAndChangesItsDescription(t *testing.T) {
+	calls := fakeWorkPackages(t, map[string]string{
+		"GET /projects?pageSize=1000": journalList,
+		"PATCH /projects/7":           `{"identifier":"AGT","name":"agent-tools"}`,
+		"PATCH /projects/21":          `{"identifier":"JPP","name":"Pocket"}`,
+		"PATCH /projects/22":          `{"identifier":"AGT2","name":"Agent-Tools"}`,
+	})
+	last := func() string {
+		c := (*calls)[len(*calls)-1]
+		b, _ := json.Marshal(c.body)
+		return c.method + " " + c.path + " " + string(b)
+	}
+	p, err := SetProject("agt", ProjectChange{Parent: "Journals", Description: " A journal. "})
+	if err != nil || p != (ProjectRow{"AGT", "agent-tools", "Journals", "JOURNALS"}) {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if got := last(); got != `PATCH /projects/7 {"_links":{"parent":{"href":"/api/v3/projects/20"}},"description":{"format":"markdown","raw":"A journal."}}` {
+		t.Fatal(got)
+	}
+	// a description alone leaves the parent where it is, and says it
+	p, err = SetProject("JPP", ProjectChange{Description: "Pocket notes."})
+	if err != nil || p != (ProjectRow{"JPP", "Pocket", "Journals", "JOURNALS"}) {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if got := last(); got != `PATCH /projects/21 {"description":{"format":"markdown","raw":"Pocket notes."}}` {
+		t.Fatal(got)
+	}
+	p, err = SetProject("JPP", ProjectChange{TopLevel: true})
+	if err != nil || p != (ProjectRow{"JPP", "Pocket", "", ""}) {
+		t.Fatalf("%+v %v", p, err)
+	}
+	if got := last(); got != `PATCH /projects/21 {"_links":{"parent":{"href":null}}}` {
+		t.Fatal(got)
+	}
+	// at the top it would share agent-tools' name, which the strip finds a repo's project by
+	if _, err := SetProject("AGT2", ProjectChange{TopLevel: true}); err == nil || !strings.Contains(err.Error(), "project AGT,") {
+		t.Fatalf("moved to the top beside a project of its name: %v", err)
+	}
+	for _, c := range []ProjectChange{{}, {Description: " "}, {Parent: "AGT", TopLevel: true}} {
+		if _, err := SetProject("JPP", c); err == nil {
+			t.Fatalf("changed it with %+v", c)
+		}
+	}
+	for _, c := range []ProjectChange{{Parent: "nowhere"}} {
+		if _, err := SetProject("JPP", c); err == nil || !strings.Contains(err.Error(), `no project "nowhere"`) {
+			t.Fatalf("moved it under a project that isn't there: %v", err)
+		}
+	}
+	if _, err := SetProject("NOPE", ProjectChange{TopLevel: true}); err == nil {
+		t.Fatal("changed a project that isn't there")
 	}
 }

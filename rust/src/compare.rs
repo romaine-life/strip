@@ -345,6 +345,8 @@ struct RowGo {
     name: String,
     #[serde(rename = "Parent")]
     parent: String,
+    #[serde(rename = "ParentIdentifier")]
+    parent_identifier: String,
 }
 
 fn row(p: ProjectRow) -> RowGo {
@@ -352,6 +354,7 @@ fn row(p: ProjectRow) -> RowGo {
         identifier: p.identifier,
         name: p.name,
         parent: p.parent,
+        parent_identifier: p.parent_identifier,
     }
 }
 
@@ -424,7 +427,26 @@ fn run_wp(w: &WpIn) -> String {
         "list" => {
             or_err(list_projects().map(|all| jsv(&all.into_iter().map(row).collect::<Vec<_>>())))
         }
-        "createProject" => or_err(create_project(&a[4], &a[5], &a[2]).map(|p| js(&row(p)))),
+        "createProject" => or_err(
+            create_project_from(&NewProject {
+                name: a[4].clone(),
+                identifier: a[5].clone(),
+                description: a[2].clone(),
+                parent: if w.flag { a[3].clone() } else { String::new() },
+            })
+            .map(|p| js(&row(p))),
+        ),
+        "setProject" => or_err(
+            set_project(
+                &a[3],
+                &ProjectChange {
+                    parent: if w.flag { a[4].clone() } else { String::new() },
+                    description: a[2].clone(),
+                    top_level: a[5] == "blocks",
+                },
+            )
+            .map(|p| js(&row(p))),
+        ),
         "rename" => or_err(rename_project(&a[3], &a[4]).map(|p| js(&row(p)))),
         "edit" => err_text(edit_comment(a[2].len() as i64 - 1, &a[4]).err().as_ref()),
         "readFollowUp" => or_err(read_follow_up(&a[0]).map(|r| {
@@ -452,10 +474,16 @@ fn run_wp(w: &WpIn) -> String {
                 Err((f, e)) => js(&f) + &err_text(Some(&e)),
             }
         }
-        "session" => or_err(
-            open_session_ticket("s1", &a[6], &format!("{}\n{}", a[4], a[2]))
-                .map(|(t, p)| js(&t) + &p),
-        ),
+        "session" => {
+            if w.flag {
+                // SAFETY: the comparison holds LOCK.
+                unsafe { std::env::set_var(SESSION_PROJECT_ENV, &a[3]) };
+            }
+            let res = open_session_ticket("s1", &a[6], &format!("{}\n{}", a[4], a[2]));
+            // SAFETY: the comparison holds LOCK.
+            unsafe { std::env::remove_var(SESSION_PROJECT_ENV) };
+            or_err(res.map(|(t, p)| js(&t) + &p))
+        }
         "readTicket" => or_err(read_ticket("", &a[0]).map(|t| js(&t))),
         other => panic!("no wp {other}"),
     }
@@ -941,6 +969,7 @@ fn compare() {
     set_alive(|pid| pid % 2 == 1);
     // SAFETY: the test holds LOCK.
     unsafe { std::env::remove_var("STRIP_TICKETS") };
+    unsafe { std::env::remove_var(SESSION_PROJECT_ENV) };
     let mut results = Vec::new();
     let all = cases(&dir);
     for c in &all {

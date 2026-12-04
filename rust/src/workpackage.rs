@@ -451,42 +451,79 @@ pub(crate) fn status_href(name: &str) -> Result<String, Error> {
 }
 
 go_struct! {
-    pub(crate) struct ProjectId as "struct { ID int \"json:\\\"id\\\"\"; Identifier string \"json:\\\"identifier\\\"\"; Name string \"json:\\\"name\\\"\" }" {
+    pub(crate) struct ParentLinks as "struct { Parent struct { Href string \"json:\\\"href\\\"\"; Title string \"json:\\\"title\\\"\" } \"json:\\\"parent\\\"\" }" {
+        pub parent: HrefTitle = "parent" as "struct { Href string \"json:\\\"href\\\"\"; Title string \"json:\\\"title\\\"\" }",
+    }
+}
+
+go_struct! {
+    pub(crate) struct ProjectEntry as "struct { ID int \"json:\\\"id\\\"\"; Identifier string \"json:\\\"identifier\\\"\"; Name string \"json:\\\"name\\\"\"; Links struct { Parent struct { Href string \"json:\\\"href\\\"\"; Title string \"json:\\\"title\\\"\" } \"json:\\\"parent\\\"\" } \"json:\\\"_links\\\"\" }" {
         pub id: i64 = "id" as "int",
         pub identifier: String = "identifier" as "string",
         pub name: String = "name" as "string",
+        pub links: ParentLinks = "_links" as "struct { Parent struct { Href string \"json:\\\"href\\\"\"; Title string \"json:\\\"title\\\"\" } \"json:\\\"parent\\\"\" }",
     }
 }
 
 go_struct! {
-    pub(crate) struct ProjectIdElements as "struct { Elements []struct { ID int \"json:\\\"id\\\"\"; Identifier string \"json:\\\"identifier\\\"\"; Name string \"json:\\\"name\\\"\" } \"json:\\\"elements\\\"\" }" {
-        pub elements: Vec<ProjectId> = "elements" as "[]struct { ID int \"json:\\\"id\\\"\"; Identifier string \"json:\\\"identifier\\\"\"; Name string \"json:\\\"name\\\"\" }",
+    pub(crate) struct ProjectEntries as "struct { Elements []struct { ID int \"json:\\\"id\\\"\"; Identifier string \"json:\\\"identifier\\\"\"; Name string \"json:\\\"name\\\"\"; Links struct { Parent struct { Href string \"json:\\\"href\\\"\"; Title string \"json:\\\"title\\\"\" } \"json:\\\"parent\\\"\" } \"json:\\\"_links\\\"\" } \"json:\\\"elements\\\"\" }" {
+        pub elements: Vec<ProjectEntry> = "elements" as "[]struct { ID int \"json:\\\"id\\\"\"; Identifier string \"json:\\\"identifier\\\"\"; Name string \"json:\\\"name\\\"\"; Links struct { Parent struct { Href string \"json:\\\"href\\\"\"; Title string \"json:\\\"title\\\"\" } \"json:\\\"parent\\\"\" } \"json:\\\"_links\\\"\" }",
     }
 }
 
 go_struct! {
-    pub(crate) struct ProjectIdList as "struct { Embedded struct { Elements []struct { ID int \"json:\\\"id\\\"\"; Identifier string \"json:\\\"identifier\\\"\"; Name string \"json:\\\"name\\\"\" } \"json:\\\"elements\\\"\" } \"json:\\\"_embedded\\\"\" }" {
-        pub embedded: ProjectIdElements = "_embedded" as "struct { Elements []struct { ID int \"json:\\\"id\\\"\"; Identifier string \"json:\\\"identifier\\\"\"; Name string \"json:\\\"name\\\"\" } \"json:\\\"elements\\\"\" }",
+    pub(crate) struct ProjectEntryList as "struct { Embedded struct { Elements []struct { ID int \"json:\\\"id\\\"\"; Identifier string \"json:\\\"identifier\\\"\"; Name string \"json:\\\"name\\\"\"; Links struct { Parent struct { Href string \"json:\\\"href\\\"\"; Title string \"json:\\\"title\\\"\" } \"json:\\\"parent\\\"\" } \"json:\\\"_links\\\"\" } \"json:\\\"elements\\\"\" } \"json:\\\"_embedded\\\"\" }" {
+        pub embedded: ProjectEntries = "_embedded" as "struct { Elements []struct { ID int \"json:\\\"id\\\"\"; Identifier string \"json:\\\"identifier\\\"\"; Name string \"json:\\\"name\\\"\"; Links struct { Parent struct { Href string \"json:\\\"href\\\"\"; Title string \"json:\\\"title\\\"\" } \"json:\\\"parent\\\"\" } \"json:\\\"_links\\\"\" } \"json:\\\"elements\\\"\" }",
     }
+}
+
+/// One of OpenProject's projects, with the parent it sits under ("" at the top).
+#[derive(Clone, Debug, Default)]
+pub(crate) struct Project {
+    pub id: i64,
+    pub identifier: String,
+    pub name: String,
+    pub parent_href: String,
+    pub parent_title: String,
+    pub href: String,
+}
+
+/// Every project, in the order OpenProject gives them.
+pub(crate) fn projects() -> Result<Vec<Project>, Error> {
+    let mut all = ProjectEntryList::default();
+    open_project("GET", "/projects?pageSize=1000", None, Some(&mut all))?;
+    Ok(all
+        .embedded
+        .elements
+        .into_iter()
+        .map(|p| Project {
+            href: format!("/api/v3/projects/{}", p.id),
+            id: p.id,
+            identifier: p.identifier,
+            name: p.name,
+            parent_href: p.links.parent.href,
+            parent_title: p.links.parent.title,
+        })
+        .collect())
+}
+
+/// The project with this identifier (AGT) or name (agent-tools), in any case, an identifier
+/// first.
+pub(crate) fn pick_project(all: &[Project], name: &str) -> Result<Project, Error> {
+    let name = name.trim();
+    all.iter()
+        .find(|p| gostr::equal_fold(&p.identifier, name))
+        .or_else(|| all.iter().find(|p| gostr::equal_fold(&p.name, name)))
+        .cloned()
+        .ok_or_else(|| {
+            Error(format!(
+                "OpenProject has no project {} (give its identifier, such as AGT, or its name)",
+                gostr::quote(name)
+            ))
+        })
 }
 
 /// The project with this identifier (AGT) or name (agent-tools), in any case.
 pub(crate) fn project_href(name: &str) -> Result<String, Error> {
-    let mut all = ProjectIdList::default();
-    open_project("GET", "/projects?pageSize=1000", None, Some(&mut all))?;
-    let name = name.trim();
-    for p in &all.embedded.elements {
-        if gostr::equal_fold(&p.identifier, name) {
-            return Ok(format!("/api/v3/projects/{}", p.id));
-        }
-    }
-    for p in &all.embedded.elements {
-        if gostr::equal_fold(&p.name, name) {
-            return Ok(format!("/api/v3/projects/{}", p.id));
-        }
-    }
-    Err(Error(format!(
-        "OpenProject has no project {} (give its identifier, such as AGT, or its name)",
-        gostr::quote(name)
-    )))
+    Ok(pick_project(&projects()?, name)?.href)
 }

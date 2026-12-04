@@ -331,30 +331,64 @@ func statusHref(name string) (string, error) {
 	return "", fmt.Errorf("OpenProject has no status %q; it has %s", name, strings.Join(names, ", "))
 }
 
-// projectHref is the project with this identifier (AGT) or name (agent-tools), in any case.
-func projectHref(name string) (string, error) {
+// project is one of OpenProject's projects, with the parent it sits under ("" at the top).
+type project struct {
+	ID                            int
+	Identifier, Name              string
+	ParentHref, ParentTitle, Href string
+}
+
+// projects is every project, in the order OpenProject gives them.
+func projects() ([]project, error) {
 	var all struct {
 		Embedded struct {
 			Elements []struct {
 				ID         int    `json:"id"`
 				Identifier string `json:"identifier"`
 				Name       string `json:"name"`
+				Links      struct {
+					Parent struct {
+						Href  string `json:"href"`
+						Title string `json:"title"`
+					} `json:"parent"`
+				} `json:"_links"`
 			} `json:"elements"`
 		} `json:"_embedded"`
 	}
 	if err := openProject("GET", "/projects?pageSize=1000", nil, &all); err != nil {
+		return nil, err
+	}
+	var out []project
+	for _, p := range all.Embedded.Elements {
+		out = append(out, project{ID: p.ID, Identifier: p.Identifier, Name: p.Name, ParentHref: p.Links.Parent.Href,
+			ParentTitle: p.Links.Parent.Title, Href: fmt.Sprintf("/api/v3/projects/%d", p.ID)})
+	}
+	return out, nil
+}
+
+// pickProject is the project with this identifier (AGT) or name (agent-tools), in any case,
+// an identifier first.
+func pickProject(all []project, name string) (project, error) {
+	name = strings.TrimSpace(name)
+	for _, p := range all {
+		if strings.EqualFold(p.Identifier, name) {
+			return p, nil
+		}
+	}
+	for _, p := range all {
+		if strings.EqualFold(p.Name, name) {
+			return p, nil
+		}
+	}
+	return project{}, fmt.Errorf("OpenProject has no project %q (give its identifier, such as AGT, or its name)", name)
+}
+
+// projectHref is the project with this identifier (AGT) or name (agent-tools), in any case.
+func projectHref(name string) (string, error) {
+	all, err := projects()
+	if err != nil {
 		return "", err
 	}
-	name = strings.TrimSpace(name)
-	for _, p := range all.Embedded.Elements {
-		if strings.EqualFold(p.Identifier, name) {
-			return fmt.Sprintf("/api/v3/projects/%d", p.ID), nil
-		}
-	}
-	for _, p := range all.Embedded.Elements {
-		if strings.EqualFold(p.Name, name) {
-			return fmt.Sprintf("/api/v3/projects/%d", p.ID), nil
-		}
-	}
-	return "", fmt.Errorf("OpenProject has no project %q (give its identifier, such as AGT, or its name)", name)
+	p, err := pickProject(all, name)
+	return p.Href, err
 }

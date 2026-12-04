@@ -8,6 +8,7 @@ use serde_json::json;
 
 use crate::strip::{Entry, Model, Store, Ticket, ticket_name, ticket_url};
 use crate::ticket::{Href, WorkPackage, linear_tickets, open_project, read_ticket};
+use crate::workpackage::{pick_project, projects};
 use crate::{Error, gostr};
 
 /// Where a session opened outside any repo files its work package (OPADMIN-12).
@@ -120,14 +121,43 @@ pub(crate) fn project_for(repo: &str) -> Result<(i64, String), Error> {
     Ok((made.id, name.to_string()))
 }
 
+/// Names the project, by identifier or name, a session's work package is filed in instead
+/// of its repo's: at-claude sets it on a session it opens for a journal, whose work package
+/// is the entry, in the journal's project (SES-453).
+pub const SESSION_PROJECT_ENV: &str = "AT_CLAUDE_PROJECT";
+
+/// The project SESSION_PROJECT_ENV names, "" when it names none.
+pub fn session_project() -> String {
+    std::env::var(SESSION_PROJECT_ENV)
+        .map(|v| v.trim().to_string())
+        .unwrap_or_default()
+}
+
+/// The project a session's work package goes in: the one SESSION_PROJECT_ENV names, at any
+/// level and never the repo's in its place, else the repo's (project_for).
+fn session_project_for(cwd: &str) -> Result<(i64, String), Error> {
+    let named = session_project();
+    if named.is_empty() {
+        return project_for(&repo_name(cwd));
+    }
+    let p = pick_project(&projects()?, &named).map_err(|e| {
+        Error(format!(
+            "{SESSION_PROJECT_ENV} names a project OpenProject doesn't have: {}",
+            e.0
+        ))
+    })?;
+    Ok((p.id, p.name))
+}
+
 /// Files the work package a session goes towards (HOMECFG-71), from its first message, in
-/// the project named for its repo, and says which project that is.
+/// the project SESSION_PROJECT_ENV names or else the one named for its repo, and says which
+/// project that is.
 pub fn open_session_ticket(
     session: &str,
     cwd: &str,
     message: &str,
 ) -> Result<(Ticket, String), Error> {
-    let (project, name) = project_for(&repo_name(cwd))?;
+    let (project, name) = session_project_for(cwd)?;
     let message = message.trim();
     let first = message.split_once('\n').map_or(message, |(f, _)| f);
     let quoted = format!("> {}", gostr::limit(message, 4000).replace('\n', "\n> "));

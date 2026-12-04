@@ -49,6 +49,27 @@ fn at_zone(now: i64, ns: i64, zone: Option<i64>) -> gotime::Time {
     }
 }
 
+/// A state as the comparison writes it: each history entry stamped from the clock (a second
+/// un_now writes as NOW) is put at one second, and the entries that are then the same are
+/// kept once, as build keeps identical entries. build keeps two identical entries written a
+/// second apart and only one written within a second, so without this a case that writes one
+/// twice (set_plan with the same steps) differs by whether a second turned between them, not
+/// by what the store did (SES-450). The Go's clockHistory.
+fn clock_history(st: &State) -> State {
+    let mut st = st.clone();
+    let mut seen = std::collections::HashSet::new();
+    let history = std::mem::take(&mut st.history);
+    for mut e in history {
+        if (1_700_000_000..=1_999_999_999).contains(&e.at) {
+            e.at = 1_700_000_000;
+        }
+        if seen.insert(e.clone()) {
+            st.history.push(e);
+        }
+    }
+    st
+}
+
 /// The Go's NOW for the stamps the store's changes take from the clock.
 fn un_now(s: &str) -> String {
     static RE: std::sync::LazyLock<regex::Regex> =
@@ -539,7 +560,7 @@ fn run_store_ops(s: &Store, ops: &[StoreOp], note: &dyn Fn(Note)) -> Vec<String>
         out.push(un_now(&format!(
             "{res} | {} | {} | {}",
             err_text(err.as_ref()),
-            js(&m.state),
+            js(&clock_history(&m.state)),
             keys.join(",")
         )));
     }
@@ -885,6 +906,30 @@ fn report(results: Vec<(String, Vec<String>, Vec<String>)>) -> usize {
         results.len()
     );
     differ
+}
+
+/// Two identical entries from the clock a second apart are written as the one entry two
+/// written within a second are; an entry not from the clock is left as it is.
+#[test]
+fn clock_history_is_the_gos() {
+    let e = |at: i64, text: &str| Entry {
+        at,
+        text: text.into(),
+        url: String::new(),
+    };
+    let st = State {
+        history: vec![
+            e(1_780_000_001, "Plan: a"),
+            e(1_780_000_000, "Plan: a"),
+            e(2, "Follow-up"),
+            e(3, "Follow-up"),
+        ],
+        ..State::default()
+    };
+    assert_eq!(
+        js(&clock_history(&st).history),
+        r#"[{"at":1700000000,"text":"Plan: a"},{"at":2,"text":"Follow-up"},{"at":3,"text":"Follow-up"}]"#
+    );
 }
 
 #[test]

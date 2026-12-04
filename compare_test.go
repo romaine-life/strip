@@ -356,6 +356,28 @@ func fakeFrom(replies map[string]string, calls *[]string) func(method, path stri
 
 var nowRE = regexp.MustCompile(`\b1[7-9][0-9]{8}\b`)
 
+// clockHistory is a state as the comparison writes it: each history entry stamped from the
+// clock (a second unNow writes as NOW) is put at one second, and the entries that are then
+// the same are kept once, as Build keeps identical entries. Build keeps two identical
+// entries written a second apart and only one written within a second, so without this a
+// case that writes one twice (setPlan with the same steps) differs by whether a second
+// turned between them, not by what the store did (SES-450).
+func clockHistory(st State) State {
+	seen := map[Entry]bool{}
+	var history []Entry
+	for _, e := range st.History {
+		if e.At >= 1_700_000_000 && e.At <= 1_999_999_999 {
+			e.At = 1_700_000_000
+		}
+		if !seen[e] {
+			seen[e] = true
+			history = append(history, e)
+		}
+	}
+	st.History = history
+	return st
+}
+
 // unNow puts NOW for the stamps the store's changes take from the clock.
 func unNow(s string) string { return nowRE.ReplaceAllString(s, "NOW") }
 
@@ -432,7 +454,7 @@ func runStoreOps(t *testing.T, s Store, ops []storeOp, note func(records.Note)) 
 			res = fmt.Sprint(changed, strings.Join(calls, ";"))
 		}
 		m := s.Load()
-		out = append(out, unNow(res+" | "+errText(err)+" | "+cj(m.State)+" | "+strings.Join(func() []string {
+		out = append(out, unNow(res+" | "+errText(err)+" | "+cj(clockHistory(m.State))+" | "+strings.Join(func() []string {
 			var k []string
 			for _, n := range m.PRs {
 				k = append(k, n.Key())
@@ -500,6 +522,17 @@ func storeOps() []storeOp {
 		ops = append(ops, op)
 	}
 	return ops
+}
+
+// Two identical entries from the clock a second apart are written as the one entry two
+// written within a second are; an entry not from the clock is left as it is.
+func TestClockHistory(t *testing.T) {
+	st := State{History: []Entry{{At: 1_780_000_001, Text: "Plan: a"}, {At: 1_780_000_000, Text: "Plan: a"}, {At: 2, Text: "Follow-up"}, {At: 3, Text: "Follow-up"}}}
+	got := cj(clockHistory(st).History)
+	want := `[{"at":1700000000,"text":"Plan: a"},{"at":2,"text":"Follow-up"},{"at":3,"text":"Follow-up"}]`
+	if got != want {
+		t.Fatalf("got %s, want %s", got, want)
+	}
 }
 
 func TestCompare(t *testing.T) {

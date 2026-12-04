@@ -24,7 +24,9 @@ A session at-claude starts from an item in its picker has `AT_CLAUDE_WORK_PACKAG
 (`SessionWorkPackageEnv`) naming that work package, which tmux-strip's hook makes the
 session's own in place of filing one; `OpenWork` lists every open work package with its
 project, for the picker to list under each repo
-([ATC-277](https://openproject.home.romaine.life/wp/ATC-277)).
+([ATC-277](https://openproject.home.romaine.life/wp/ATC-277)), and `OpenWorkChanged` when each
+changed last, since a time, since OpenProject gives that only with the whole work package
+([ATC-288](https://openproject.home.romaine.life/wp/ATC-288)).
 
 `haiku` (`forgejo.romaine.life/romaine-life/strip/haiku`) asks a small model a one-shot question
 through the Claude Code running the caller's hook; the strip and tmux-strip use it.

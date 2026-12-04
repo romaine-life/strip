@@ -4,8 +4,11 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"strconv"
 	"strings"
+	"sync"
 	"testing"
+	"time"
 )
 
 const projectList = `{"_embedded":{"elements":[
@@ -354,5 +357,49 @@ func TestShowProjectGivesItsParentAndDescription(t *testing.T) {
 	}
 	if _, err := ShowProject("nowhere"); err == nil || !strings.Contains(err.Error(), `no project "nowhere"`) {
 		t.Fatal(err)
+	}
+}
+
+func TestOpenWorkChangedReadsEveryPageAndAsksOnlyForWhatChanged(t *testing.T) {
+	t.Setenv("STRIP_TICKETS", "")
+	old := openProject
+	t.Cleanup(func() { openProject = old })
+	var mu sync.Mutex
+	var paths []string
+	openProject = func(method, path string, body, out any) error {
+		mu.Lock()
+		paths = append(paths, path)
+		mu.Unlock()
+		u, _ := url.Parse(path)
+		page, _ := strconv.Atoi(u.Query().Get("offset"))
+		var els []string
+		for i := (page - 1) * 100; i < min(page*100, 250); i++ {
+			els = append(els, fmt.Sprintf(`{"displayId":"AGT-%d","updatedAt":"2026-12-0%dT17:04:05Z"}`, i, 1+i%3))
+		}
+		return json.Unmarshal([]byte(fmt.Sprintf(`{"total":250,"_embedded":{"elements":[%s]}}`, strings.Join(els, ","))), out)
+	}
+	got, err := OpenWorkChanged(time.Time{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(paths) != 3 || len(got) != 250 || !got["AGT-249"].Equal(time.Date(2026, 12, 1, 17, 4, 5, 0, time.UTC)) {
+		t.Fatalf("%d calls, %d work packages, AGT-249 %v", len(paths), len(got), got["AGT-249"])
+	}
+	if f, _ := url.Parse(paths[0]); strings.Contains(f.Query().Get("filters"), "updatedAt") {
+		t.Fatalf("with no since, it asked for only some: %s", f.Query().Get("filters"))
+	}
+	paths = nil
+	since := time.Date(2026, 12, 3, 9, 30, 0, 0, time.FixedZone("PST", -8*3600))
+	if _, err := OpenWorkChanged(since); err != nil {
+		t.Fatal(err)
+	}
+	f, _ := url.Parse(paths[0])
+	var filters []map[string]struct {
+		Operator string   `json:"operator"`
+		Values   []string `json:"values"`
+	}
+	json.Unmarshal([]byte(f.Query().Get("filters")), &filters)
+	if len(filters) != 2 || filters[1]["updatedAt"].Operator != "<>d" || fmt.Sprint(filters[1]["updatedAt"].Values) != "[2026-12-03T17:30:00Z ]" {
+		t.Fatalf("filters %+v", filters)
 	}
 }

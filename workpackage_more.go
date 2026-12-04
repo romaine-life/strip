@@ -11,6 +11,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"time"
 )
 
 // workPackageNumber is a work package's number, which links between work packages use.
@@ -535,4 +537,74 @@ func ShowProject(name string) (ProjectView, error) {
 	}
 	r := row(all, project{Identifier: got.Identifier, Name: got.Name, ParentHref: got.Links.Parent.Href, ParentTitle: got.Links.Parent.Title})
 	return ProjectView{Identifier: r.Identifier, Name: r.Name, Parent: r.Parent, ParentIdentifier: r.ParentIdentifier, Description: got.Description.Raw}, nil
+}
+
+// changedPage is how many whole work packages OpenWorkChanged asks OpenProject for at a time:
+// each takes it about seventeen milliseconds, so a page answers in under two seconds.
+const changedPage = 100
+
+// changedAtOnce is how many of OpenWorkChanged's pages are asked for at the same time.
+const changedAtOnce = 10
+
+// changedFound is a page of OpenWorkChanged's answer.
+type changedFound struct {
+	Total    int `json:"total"`
+	Embedded struct {
+		Elements []struct {
+			DisplayID string    `json:"displayId"`
+			UpdatedAt time.Time `json:"updatedAt"`
+		} `json:"elements"`
+	} `json:"_embedded"`
+}
+
+// OpenWorkChanged is when each open work package changed at or after since last changed, by
+// its ID; every open one's when since is zero (ATC-288). OpenProject gives a work package's
+// updatedAt only with the whole work package, never in OpenWork's select, so a caller keeps
+// the answer and asks only for what changed since it last asked. The pages are in the order
+// the work packages were created, so one changing while they are read moves no other between
+// pages.
+func OpenWorkChanged(since time.Time) (map[string]time.Time, error) {
+	filters := []map[string]any{filter("status", "o")}
+	if !since.IsZero() {
+		filters = append(filters, filter("updatedAt", "<>d", since.UTC().Format(time.RFC3339), ""))
+	}
+	f, _ := json.Marshal(filters)
+	get := func(page int) (changedFound, error) {
+		q := url.Values{"pageSize": {strconv.Itoa(changedPage)}, "offset": {strconv.Itoa(page)}, "filters": {string(f)},
+			"sortBy": {`[["id","asc"]]`}}
+		var found changedFound
+		err := openProject("GET", "/work_packages?"+q.Encode(), nil, &found)
+		return found, err
+	}
+	first, err := get(1)
+	if err != nil {
+		return nil, err
+	}
+	pages := []changedFound{first}
+	if n := (first.Total + changedPage - 1) / changedPage; n > 1 {
+		pages = append(pages, make([]changedFound, n-1)...)
+		errs := make([]error, n)
+		var wg sync.WaitGroup
+		turn := make(chan struct{}, changedAtOnce)
+		for i := 1; i < n; i++ {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				turn <- struct{}{}
+				defer func() { <-turn }()
+				pages[i], errs[i] = get(i + 1)
+			}()
+		}
+		wg.Wait()
+		if err := errors.Join(errs...); err != nil {
+			return nil, err
+		}
+	}
+	out := map[string]time.Time{}
+	for _, p := range pages {
+		for _, wp := range p.Embedded.Elements {
+			out[wp.DisplayID] = wp.UpdatedAt
+		}
+	}
+	return out, nil
 }

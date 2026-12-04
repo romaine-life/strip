@@ -200,7 +200,8 @@ func filter(name, operator string, values ...string) map[string]any {
 	return map[string]any{name: map[string]any{"operator": operator, "values": values}}
 }
 
-// FindWorkPackages lists the work packages matching s, newest first, at most 100.
+// FindWorkPackages lists the work packages matching s, newest first, every one of them:
+// it reads OpenProject a page at a time until it has them all (WIM-1).
 func FindWorkPackages(s Search) ([]FoundWorkPackage, error) {
 	var filters []map[string]any
 	if s.Project != "" {
@@ -226,20 +227,31 @@ func FindWorkPackages(s Search) ([]FoundWorkPackage, error) {
 		filters = append(filters, filter("search", "**", t))
 	}
 	f, _ := json.Marshal(filters)
-	q := url.Values{"pageSize": {"100"}, "filters": {string(f)}, "sortBy": {`[["id","desc"]]`}}
-	var found struct {
-		Embedded struct {
-			Elements []workPackage `json:"elements"`
-		} `json:"_embedded"`
-	}
-	if err := openProject("GET", "/work_packages?"+q.Encode(), nil, &found); err != nil {
-		return nil, err
-	}
 	var out []FoundWorkPackage
-	for _, wp := range found.Embedded.Elements {
-		out = append(out, FoundWorkPackage{Key: wp.DisplayID, Status: wp.Links.Status.Title, Project: wp.Links.Project.Title, Subject: wp.Subject})
+	for page := 1; ; page++ {
+		q := url.Values{"pageSize": {strconv.Itoa(findPage)}, "offset": {strconv.Itoa(page)}, "filters": {string(f)}, "sortBy": {`[["id","desc"]]`}}
+		var found foundPage
+		if err := openProject("GET", "/work_packages?"+q.Encode(), nil, &found); err != nil {
+			return nil, err
+		}
+		for _, wp := range found.Embedded.Elements {
+			out = append(out, FoundWorkPackage{Key: wp.DisplayID, Status: wp.Links.Status.Title, Project: wp.Links.Project.Title, Subject: wp.Subject})
+		}
+		if len(found.Embedded.Elements) < findPage || len(out) >= found.Total {
+			return out, nil
+		}
 	}
-	return out, nil
+}
+
+// findPage is how many work packages FindWorkPackages asks OpenProject for at a time.
+const findPage = 500
+
+// foundPage is a page of FindWorkPackages' answer.
+type foundPage struct {
+	Total    int `json:"total"`
+	Embedded struct {
+		Elements []workPackage `json:"elements"`
+	} `json:"_embedded"`
 }
 
 // OpenWorkPackage is an open work package as at-claude's session picker lists it under its

@@ -218,13 +218,19 @@ go_struct! {
     }
 }
 
+/// How many work packages find_work_packages asks OpenProject for at a time.
+const FIND_PAGE: usize = 500;
+
 go_struct! {
-    struct Found as "struct { Embedded struct { Elements []strip.workPackage \"json:\\\"elements\\\"\" } \"json:\\\"_embedded\\\"\" }" {
+    /// A page of find_work_packages' answer.
+    struct Found as "strip.foundPage" {
+        pub total: i64 = "total" as "int",
         pub embedded: FoundElements = "_embedded" as "struct { Elements []strip.workPackage \"json:\\\"elements\\\"\" }",
     }
 }
 
-/// Lists the work packages matching s, newest first, at most 100.
+/// Lists the work packages matching s, newest first, every one of them: it reads
+/// OpenProject a page at a time until it has them all (WIM-1).
 pub fn find_work_packages(s: &Search) -> Result<Vec<FoundWorkPackage>, Error> {
     let mut filters = Vec::new();
     if !s.project.is_empty() {
@@ -252,29 +258,42 @@ pub fn find_work_packages(s: &Search) -> Result<Vec<FoundWorkPackage>, Error> {
         filters.push(filter("search", "**", &[t]));
     }
     let f = String::from_utf8(gojson::marshal(&filters).unwrap_or_default()).unwrap_or_default();
-    let q = gostr::encode_query(&[
-        ("pageSize", "100"),
-        ("filters", &f),
-        ("sortBy", r#"[["id","desc"]]"#),
-    ]);
-    let mut found = Found::default();
-    open_project(
-        "GET",
-        &format!("/work_packages?{q}"),
-        None,
-        Some(&mut found),
-    )?;
-    Ok(found
-        .embedded
-        .elements
-        .into_iter()
-        .map(|wp| FoundWorkPackage {
-            key: wp.display_id,
-            status: wp.links.status.title,
-            project: wp.links.project.title,
-            subject: wp.subject,
-        })
-        .collect())
+    let size = FIND_PAGE.to_string();
+    let mut out = Vec::new();
+    let mut page = 1;
+    loop {
+        let offset = page.to_string();
+        let q = gostr::encode_query(&[
+            ("pageSize", &size),
+            ("offset", &offset),
+            ("filters", &f),
+            ("sortBy", r#"[["id","desc"]]"#),
+        ]);
+        let mut found = Found::default();
+        open_project(
+            "GET",
+            &format!("/work_packages?{q}"),
+            None,
+            Some(&mut found),
+        )?;
+        let n = found.embedded.elements.len();
+        out.extend(
+            found
+                .embedded
+                .elements
+                .into_iter()
+                .map(|wp| FoundWorkPackage {
+                    key: wp.display_id,
+                    status: wp.links.status.title,
+                    project: wp.links.project.title,
+                    subject: wp.subject,
+                }),
+        );
+        if n < FIND_PAGE || out.len() as i64 >= found.total {
+            return Ok(out);
+        }
+        page += 1;
+    }
 }
 
 /// An open work package as at-claude's session picker lists it under its project's repo

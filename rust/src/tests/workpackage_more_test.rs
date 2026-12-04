@@ -259,6 +259,41 @@ fn open_work_path(page: usize) -> String {
     )
 }
 
+fn find_path(page: usize) -> String {
+    let page = page.to_string();
+    format!(
+        "/work_packages?{}",
+        crate::gostr::encode_query(&[
+            ("pageSize", "500"),
+            ("offset", &page),
+            ("filters", r#"[{"status":{"operator":"o","values":[]}}]"#),
+            ("sortBy", r#"[["id","desc"]]"#),
+        ])
+    )
+}
+
+#[test]
+fn find_reads_every_page() {
+    let _l = super::lock();
+    let (first, last) = (open_work_reply(0, 500, 502), open_work_reply(500, 2, 502));
+    let (p1, p2) = (
+        format!("GET {}", find_path(1)),
+        format!("GET {}", find_path(2)),
+    );
+    let f = fake_work_packages(&[(&p1, &first), (&p2, &last)]);
+    let got = find_work_packages(&Search {
+        open: true,
+        ..Search::default()
+    })
+    .unwrap();
+    assert!(
+        f.calls().len() == 2 && got.len() == 502 && got[501].key == "AGT-501",
+        "{} calls, {} work packages",
+        f.calls().len(),
+        got.len()
+    );
+}
+
 #[test]
 fn open_work_gives_each_its_project_and_reads_every_page() {
     let _l = super::lock();

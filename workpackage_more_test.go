@@ -139,6 +139,26 @@ func openWorkReply(from, n, total int) string {
 	return fmt.Sprintf(`{"total":%d,"_embedded":{"elements":[%s]}}`, total, strings.Join(els, ","))
 }
 
+// findPath is the call FindWorkPackages makes for a page of every open work package.
+func findPath(page int) string {
+	f := `[{"status":{"operator":"o","values":[]}}]`
+	return "/work_packages?" + url.Values{"pageSize": {"500"}, "offset": {fmt.Sprint(page)}, "filters": {f}, "sortBy": {`[["id","desc"]]`}}.Encode()
+}
+
+func TestFindReadsEveryPage(t *testing.T) {
+	calls := fakeWorkPackages(t, map[string]string{
+		"GET " + findPath(1): openWorkReply(0, 500, 502),
+		"GET " + findPath(2): openWorkReply(500, 2, 502),
+	})
+	got, err := FindWorkPackages(Search{Open: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(*calls) != 2 || len(got) != 502 || got[501].Key != "AGT-501" {
+		t.Fatalf("%d calls, %d work packages", len(*calls), len(got))
+	}
+}
+
 // openWorkPath is the call OpenWork makes for a page.
 func openWorkPath(page int) string {
 	f := `[{"status":{"operator":"o","values":[]}}]`

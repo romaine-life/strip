@@ -60,10 +60,7 @@ pub use followup::{
 pub use icons::{LegendEntry, LegendSection, delivery_label, legend, state_icon, state_named};
 pub use plan::{Plan, Slot, mark, parse_plan, parse_slot_range, plan_text, slot_range};
 pub use review::{REVIEW_GUIDANCE, REVIEWS_RANGE, Review, review_prompt};
-pub use session::{
-    SESSION_PROJECT_ENV, SESSION_WORK_PACKAGE_ENV, open_session_ticket, session_project,
-    session_work_package,
-};
+pub use session::{SESSION_PROJECT_OPTION, SESSION_WORK_PACKAGE_OPTION, open_session_ticket};
 pub use strip::{
     Entry, Focus, Model, Parts, State, Store, Ticket, TicketInfo, build, pr_name, state_colour,
     ticket_name, ticket_url,

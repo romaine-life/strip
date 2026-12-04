@@ -16,15 +16,19 @@ Three tools share it:
   the ticket the strip shows (`Store`, `Ticket`, `TicketName`, `TicketURL`).
 
 A session's work package (`OpenSessionTicket`) goes in the top-level project named for its
-repo, unless `AT_CLAUDE_PROJECT` (`SessionProjectEnv`) names a project by identifier or name:
-at-claude sets it on a session it opens for a journal, and the entry is filed in that
+repo, unless the session's pane option `@at-claude-project` (`SessionProjectOption`, which
+the caller passes it) names a project by identifier or name: at-claude's host sets it on the
+pane of a session it opens for a journal, and the entry is filed in that
 journal's project, a child of Journals. A name OpenProject doesn't have is an error, never the
 repo's project instead ([SES-453](https://openproject.home.romaine.life/wp/SES-453)).
-A session at-claude starts from an item in its picker has `AT_CLAUDE_WORK_PACKAGE`
-(`SessionWorkPackageEnv`) naming that work package, which tmux-strip's hook makes the
+A session at-claude starts from an item in its picker has the pane option
+`@at-claude-work-package` (`SessionWorkPackageOption`) naming that work package, which
+tmux-strip's hook makes the
 session's own in place of filing one; `OpenWork` lists every open work package with its
 project, for the picker to list under each repo
-([ATC-277](https://openproject.home.romaine.life/wp/ATC-277)).
+([ATC-277](https://openproject.home.romaine.life/wp/ATC-277)). Both are the window's facts,
+never its environment's (ATT-55): the hook reads them through the world, or asks its own
+at-claude host when it can't reach the world.
 
 `haiku` (`forgejo.romaine.life/romaine-life/strip/haiku`) asks a small model a one-shot question
 through the Claude Code running the caller's hook; the strip and tmux-strip use it.

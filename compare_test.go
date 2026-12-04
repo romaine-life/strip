@@ -541,7 +541,6 @@ func TestCompare(t *testing.T) {
 		t.Skip("CMP_DIR not set")
 	}
 	t.Setenv("STRIP_TICKETS", "")
-	t.Setenv(SessionProjectEnv, "")
 	defer func(old func(int) bool) { Alive = old }(Alive)
 	Alive = cmpAlive
 	var cases []cmpCase
@@ -961,11 +960,11 @@ func runWP(in wpIn) string {
 		f, err := FileFollowUp(FollowUpRequest{Title: a[4], Description: "d", Brief: " b ", Name: "a-b", Repo: cpickFixed(in.Flag, "", "agent-tools"), Dir: a[6]}, cpickFixed(in.Flag, a[0], ""))
 		return cj(f) + errText(err)
 	case "session":
+		named := ""
 		if in.Flag {
-			os.Setenv(SessionProjectEnv, a[3])
-			defer os.Unsetenv(SessionProjectEnv)
+			named = a[3]
 		}
-		t, project, err := OpenSessionTicket("s1", a[6], a[4]+"\n"+a[2])
+		t, project, err := OpenSessionTicket("s1", a[6], a[4]+"\n"+a[2], named)
 		return orErr(cj(t)+project, err)
 	case "readTicket":
 		t, err := ReadTicket("", a[0])

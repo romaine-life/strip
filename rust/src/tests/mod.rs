@@ -128,8 +128,6 @@ impl Drop for Fake {
 pub(crate) fn fake(reply: impl Fn(&str, &str) -> String + Send + Sync + 'static) -> Fake {
     // SAFETY: the tests that set the environment hold LOCK.
     unsafe { std::env::remove_var("STRIP_TICKETS") };
-    // SAFETY: as above; a session at-claude opened for a journal sets it.
-    unsafe { std::env::remove_var(crate::SESSION_PROJECT_ENV) };
     let calls = Arc::new(Mutex::new(Vec::new()));
     let kept = calls.clone();
     crate::set_open_project(Some(Arc::new(

@@ -521,13 +521,8 @@ fn run_wp(w: &WpIn) -> String {
             }
         }
         "session" => {
-            if w.flag {
-                // SAFETY: the comparison holds LOCK.
-                unsafe { std::env::set_var(SESSION_PROJECT_ENV, &a[3]) };
-            }
-            let res = open_session_ticket("s1", &a[6], &format!("{}\n{}", a[4], a[2]));
-            // SAFETY: the comparison holds LOCK.
-            unsafe { std::env::remove_var(SESSION_PROJECT_ENV) };
+            let named = if w.flag { a[3].as_str() } else { "" };
+            let res = open_session_ticket("s1", &a[6], &format!("{}\n{}", a[4], a[2]), named);
             or_err(res.map(|(t, p)| js(&t) + &p))
         }
         "readTicket" => or_err(read_ticket("", &a[0]).map(|t| js(&t))),
@@ -1015,7 +1010,6 @@ fn compare() {
     set_alive(|pid| pid % 2 == 1);
     // SAFETY: the test holds LOCK.
     unsafe { std::env::remove_var("STRIP_TICKETS") };
-    unsafe { std::env::remove_var(SESSION_PROJECT_ENV) };
     let mut results = Vec::new();
     let all = cases(&dir);
     for c in &all {

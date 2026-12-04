@@ -2,7 +2,6 @@ package strip
 
 import (
 	"fmt"
-	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -91,27 +90,27 @@ func projectFor(repo string) (int, string, error) {
 	return made.ID, name, nil
 }
 
-// SessionProjectEnv names the project, by identifier or name, a session's work package is
-// filed in instead of its repo's: at-claude sets it on a session it opens for a journal,
-// whose work package is the entry, in the journal's project (SES-453).
-const SessionProjectEnv = "AT_CLAUDE_PROJECT"
+// A session's facts are its window's, never its environment's (ATT-55): at-claude's host
+// marks the pane its claude runs on with them before claude starts, as it marks its session,
+// and the session hook reads them from the world, or from its own host when it can't reach
+// the world.
 
-// SessionProject is the project SessionProjectEnv names, "" when it names none.
-func SessionProject() string { return strings.TrimSpace(os.Getenv(SessionProjectEnv)) }
+// SessionProjectOption is the pane option naming the project, by identifier or name, a
+// session's work package is filed in instead of its repo's: at-claude sets it on a session it
+// opens for a journal, whose work package is the entry, in the journal's project (SES-453).
+const SessionProjectOption = "@at-claude-project"
 
-// SessionWorkPackageEnv names, by its project-based ID, the open work package a session was
-// started to go on with: at-claude sets it on a session started from an item in its picker
-// (ATC-277), and the session hook makes that the session's work package in place of filing one
-// from its first message.
-const SessionWorkPackageEnv = "AT_CLAUDE_WORK_PACKAGE"
+// SessionWorkPackageOption is the pane option naming, by its project-based ID, the open work
+// package a session was started to go on with: at-claude sets it on a session started from an
+// item in its picker (ATC-277), and the session hook makes that the session's work package in
+// place of filing one from its first message.
+const SessionWorkPackageOption = "@at-claude-work-package"
 
-// SessionWorkPackage is the work package SessionWorkPackageEnv names, "" when it names none.
-func SessionWorkPackage() string { return strings.TrimSpace(os.Getenv(SessionWorkPackageEnv)) }
-
-// sessionProject is the project a session's work package goes in: the one SessionProjectEnv
-// names, at any level and never the repo's in its place, else the repo's (projectFor).
-func sessionProject(cwd string) (int, string, error) {
-	named := SessionProject()
+// sessionProject is the project a session's work package goes in: named (the session's
+// SessionProjectOption), at any level and never the repo's in its place, else the repo's
+// (projectFor).
+func sessionProject(cwd, named string) (int, string, error) {
+	named = strings.TrimSpace(named)
 	if named == "" {
 		return projectFor(repoName(cwd))
 	}
@@ -121,16 +120,16 @@ func sessionProject(cwd string) (int, string, error) {
 	}
 	p, err := pickProject(all, named)
 	if err != nil {
-		return 0, "", fmt.Errorf("%s names a project OpenProject doesn't have: %w", SessionProjectEnv, err)
+		return 0, "", fmt.Errorf("%s names a project OpenProject doesn't have: %w", SessionProjectOption, err)
 	}
 	return p.ID, p.Name, nil
 }
 
 // OpenSessionTicket files the work package a session goes towards (HOMECFG-71), from its
-// first message, in the project SessionProjectEnv names or else the one named for its
-// repo, and says which project that is.
-func OpenSessionTicket(session, cwd, message string) (*Ticket, string, error) {
-	project, name, err := sessionProject(cwd)
+// first message, in the project named (its SessionProjectOption, "" for none) or else the
+// one named for its repo, and says which project that is.
+func OpenSessionTicket(session, cwd, message, named string) (*Ticket, string, error) {
+	project, name, err := sessionProject(cwd, named)
 	if err != nil {
 		return nil, "", err
 	}

@@ -19,7 +19,6 @@ type call struct {
 // work machine's STRIP_TICKETS=linear would send the strip to Linear instead.
 func fakeOpenProject(t *testing.T, projects string) *[]call {
 	t.Setenv("STRIP_TICKETS", "")
-	t.Setenv(SessionProjectEnv, "")
 	calls := &[]call{}
 	old := openProject
 	t.Cleanup(func() { openProject = old })
@@ -58,7 +57,7 @@ func TestSessionTicketGoesInTheRepoProjectNotASubprojectOfTheName(t *testing.T) 
 		{"id":2,"name":"Agent-Tools","_links":{"parent":{"href":null}}}]}}`)
 	cwd := repo(t)
 	message := strings.Repeat("x", 130) + "\nsecond line"
-	ticket, project, err := OpenSessionTicket("session-1", cwd, "  "+message+"  ")
+	ticket, project, err := OpenSessionTicket("session-1", cwd, "  "+message+"  ", "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -77,7 +76,7 @@ func TestSessionTicketGoesInTheRepoProjectNotASubprojectOfTheName(t *testing.T) 
 
 func TestSessionWithNoProjectMakesOne(t *testing.T) {
 	calls := fakeOpenProject(t, `{"_embedded":{"elements":[]}}`)
-	if _, _, err := OpenSessionTicket("session-1", repo(t), "hello"); err != nil {
+	if _, _, err := OpenSessionTicket("session-1", repo(t), "hello", ""); err != nil {
 		t.Fatal(err)
 	}
 	if len(*calls) != 3 || (*calls)[1].body["name"] != "agent-tools" || (*calls)[2].path != "/projects/77/work_packages" {
@@ -193,14 +192,13 @@ func TestOwnWorkPackageClosingMarksTheConversationUntilTheNextMessage(t *testing
 
 // A session at-claude opens for a journal files its entry in the journal's project, a
 // child of Journals, wherever the repo it runs in (SES-453).
-func TestSessionProjectEnvFilesInTheNamedProject(t *testing.T) {
+func TestSessionProjectFilesInTheNamedProject(t *testing.T) {
 	calls := fakeOpenProject(t, `{"_embedded":{"elements":[
 		{"id":2,"identifier":"AGT","name":"agent-tools","_links":{"parent":{"href":null}}},
 		{"id":20,"identifier":"JOURNALS","name":"Journals","_links":{"parent":{"href":null}}},
 		{"id":21,"identifier":"JPP","name":"Pocket","_links":{"parent":{"href":"/api/v3/projects/20","title":"Journals"}}}]}}`)
 	for _, named := range []string{"JPP", " jpp ", "pocket"} {
-		t.Setenv(SessionProjectEnv, named)
-		ticket, project, err := OpenSessionTicket("session-1", repo(t), "today")
+		ticket, project, err := OpenSessionTicket("session-1", repo(t), "today", named)
 		if err != nil || ticket.Key != "HOMECFG-199" || project != "Pocket" {
 			t.Fatal(named, ticket, project, err)
 		}
@@ -210,16 +208,14 @@ func TestSessionProjectEnvFilesInTheNamedProject(t *testing.T) {
 	}
 	// a project it doesn't have is an error, never the repo's project instead
 	*calls = nil
-	t.Setenv(SessionProjectEnv, "JNOPE")
-	if _, _, err := OpenSessionTicket("session-1", repo(t), "today"); err == nil || !strings.Contains(err.Error(), SessionProjectEnv) || !strings.Contains(err.Error(), `"JNOPE"`) {
+	if _, _, err := OpenSessionTicket("session-1", repo(t), "today", "JNOPE"); err == nil || !strings.Contains(err.Error(), SessionProjectOption) || !strings.Contains(err.Error(), `"JNOPE"`) {
 		t.Fatal(err)
 	}
 	if len(*calls) != 1 || (*calls)[0].method != "GET" {
 		t.Fatal("filed or made a project anyway", *calls)
 	}
 	// set but blank is not set
-	t.Setenv(SessionProjectEnv, "  ")
-	if _, project, err := OpenSessionTicket("session-1", repo(t), "today"); err != nil || project != "agent-tools" {
+	if _, project, err := OpenSessionTicket("session-1", repo(t), "today", "  "); err != nil || project != "agent-tools" {
 		t.Fatal(project, err)
 	}
 }

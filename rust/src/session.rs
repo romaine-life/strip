@@ -121,41 +121,33 @@ pub(crate) fn project_for(repo: &str) -> Result<(i64, String), Error> {
     Ok((made.id, name.to_string()))
 }
 
-/// Names the project, by identifier or name, a session's work package is filed in instead
-/// of its repo's: at-claude sets it on a session it opens for a journal, whose work package
-/// is the entry, in the journal's project (SES-453).
-pub const SESSION_PROJECT_ENV: &str = "AT_CLAUDE_PROJECT";
+// A session's facts are its window's, never its environment's (ATT-55): at-claude's host
+// marks the pane its claude runs on with them before claude starts, as it marks its session,
+// and the session hook reads them from the world, or from its own host when it can't reach the
+// world.
 
-/// The project SESSION_PROJECT_ENV names, "" when it names none.
-pub fn session_project() -> String {
-    std::env::var(SESSION_PROJECT_ENV)
-        .map(|v| v.trim().to_string())
-        .unwrap_or_default()
-}
+/// The pane option naming the project, by identifier or name, a session's work package is
+/// filed in instead of its repo's: at-claude sets it on a session it opens for a journal, whose
+/// work package is the entry, in the journal's project (SES-453).
+pub const SESSION_PROJECT_OPTION: &str = "@at-claude-project";
 
-/// Names, by its project-based ID, the open work package a session was started to go on
-/// with: at-claude sets it on a session started from an item in its picker (ATC-277), and the
-/// session hook makes that the session's work package in place of filing one from its first
-/// message.
-pub const SESSION_WORK_PACKAGE_ENV: &str = "AT_CLAUDE_WORK_PACKAGE";
+/// The pane option naming, by its project-based ID, the open work package a session was
+/// started to go on with: at-claude sets it on a session started from an item in its picker
+/// (ATC-277), and the session hook makes that the session's work package in place of filing
+/// one from its first message.
+pub const SESSION_WORK_PACKAGE_OPTION: &str = "@at-claude-work-package";
 
-/// The work package SESSION_WORK_PACKAGE_ENV names, "" when it names none.
-pub fn session_work_package() -> String {
-    std::env::var(SESSION_WORK_PACKAGE_ENV)
-        .map(|v| v.trim().to_string())
-        .unwrap_or_default()
-}
-
-/// The project a session's work package goes in: the one SESSION_PROJECT_ENV names, at any
-/// level and never the repo's in its place, else the repo's (project_for).
-fn session_project_for(cwd: &str) -> Result<(i64, String), Error> {
-    let named = session_project();
+/// The project a session's work package goes in: `named` (the session's
+/// SESSION_PROJECT_OPTION), at any level and never the repo's in its place, else the repo's
+/// (project_for).
+fn session_project_for(cwd: &str, named: &str) -> Result<(i64, String), Error> {
+    let named = named.trim();
     if named.is_empty() {
         return project_for(&repo_name(cwd));
     }
-    let p = pick_project(&projects()?, &named).map_err(|e| {
+    let p = pick_project(&projects()?, named).map_err(|e| {
         Error(format!(
-            "{SESSION_PROJECT_ENV} names a project OpenProject doesn't have: {}",
+            "{SESSION_PROJECT_OPTION} names a project OpenProject doesn't have: {}",
             e.0
         ))
     })?;
@@ -163,14 +155,15 @@ fn session_project_for(cwd: &str) -> Result<(i64, String), Error> {
 }
 
 /// Files the work package a session goes towards (HOMECFG-71), from its first message, in
-/// the project SESSION_PROJECT_ENV names or else the one named for its repo, and says which
-/// project that is.
+/// the project `named` (its SESSION_PROJECT_OPTION, "" for none) or else the one named for
+/// its repo, and says which project that is.
 pub fn open_session_ticket(
     session: &str,
     cwd: &str,
     message: &str,
+    named: &str,
 ) -> Result<(Ticket, String), Error> {
-    let (project, name) = session_project_for(cwd)?;
+    let (project, name) = session_project_for(cwd, named)?;
     let message = message.trim();
     let first = message.split_once('\n').map_or(message, |(f, _)| f);
     let quoted = format!("> {}", gostr::limit(message, 4000).replace('\n', "\n> "));

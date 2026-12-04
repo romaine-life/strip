@@ -213,8 +213,8 @@ func TestUsageTip(t *testing.T) {
 	}
 }
 
-// The balance tip says the amount and whether it reloads, why the newest read failed,
-// and when there is nothing to show, why.
+// The balance tip says the amount and whether it reloads, that the newest read failed
+// (never the reader's error, which is for its log), and when there is nothing to show, why.
 func TestBalanceTip(t *testing.T) {
 	for _, c := range []struct {
 		b    *Balance
@@ -224,7 +224,7 @@ func TestBalanceTip(t *testing.T) {
 		{&Balance{SignedOut: true}, "API key balance: the Console sign-in is gone"},
 		{&Balance{SignedOut: true, Observed: 1, Cents: 250}, "API key balance: the Console sign-in is gone\nLast read: $2.50"},
 		{&Balance{Observed: 1, Cents: 1234, AutoReload: true}, "API key balance: $12.34\nAuto-reload is on"},
-		{&Balance{Observed: 1, Cents: 500, Failed: "the page timed out"}, "API key balance: $5.00\nAuto-reload is off\nThe newest read failed: the page timed out"},
+		{&Balance{Observed: 1, Cents: 500, Failed: "navigate: net::ERR_TIMED_OUT"}, "API key balance: $5.00\nAuto-reload is off\nThe newest read failed"},
 	} {
 		if got := BalanceTip(c.b); got != c.want {
 			t.Errorf("%q, want %q", got, c.want)
@@ -237,13 +237,13 @@ func TestBalanceTip(t *testing.T) {
 }
 
 // The CI tip lists as many jobs as fit and how many more there are, and says when the
-// reading may be behind.
+// reading may be behind, never with strip-owner's error, which is for its log.
 func TestCITip(t *testing.T) {
-	l := &records.CILoad{Observed: tipNow.Add(-5 * time.Minute).Unix(), Failed: tipNow.Unix(), Error: "Forgejo answered 502"}
+	l := &records.CILoad{Observed: tipNow.Add(-5 * time.Minute).Unix(), Failed: tipNow.Unix(), Error: "dial tcp 10.0.0.5:443: i/o timeout"}
 	for i := range 6 {
 		l.Jobs = append(l.Jobs, records.CIJob{Repo: "o/r", Name: string(rune('a' + i)), Status: "running", RunsOn: []string{"ubuntu-latest"}})
 	}
-	want := "Forgejo CI: 6 running, 0 waiting\nLinux · running · r a\nLinux · running · r b\nLinux · running · r c\nand 3 more\nAs of 5m ago; the read since failed: Forgejo answered 502"
+	want := "Forgejo CI: 6 running, 0 waiting\nLinux · running · r a\nLinux · running · r b\nLinux · running · r c\nand 3 more\nAs of 5m ago; reading it since failed"
 	if got := CITip(l, tipNow, false); got != want {
 		t.Fatalf("%q", got)
 	}
@@ -251,7 +251,7 @@ func TestCITip(t *testing.T) {
 	if got := CITip(idle, tipNow, true); got != "Forgejo CI: nothing running or waiting\nMerge queue: r #1\nMay be behind: strip-owner can't hear Forgejo" {
 		t.Fatalf("%q", got)
 	}
-	if got := CITip(&records.CILoad{Failed: 1, Error: "no route"}, tipNow, false); got != "Forgejo CI: not read yet, the read failed\nno route" {
+	if got := CITip(&records.CILoad{Failed: 1, Error: "no route"}, tipNow, false); got != "Forgejo CI: not read yet, the read failed" {
 		t.Fatalf("%q", got)
 	}
 	if (Model{}).Tips(false, tipNow)[CIRange] != "" {

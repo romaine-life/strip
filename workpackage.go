@@ -99,9 +99,14 @@ func CheckWorkPackageID(id string) error { return checkID(id) }
 
 func checkID(id string) error {
 	if !ticketRE.MatchString(id) {
-		return fmt.Errorf("invalid work package id %q: give its project-based ID, such as AGT-12", id)
+		return notAnID(id, fmt.Errorf("invalid work package id %q: give its project-based ID, such as AGT-12", id))
 	}
 	return nil
+}
+
+// notAnID is err, given for id, which isn't a work package's ID, as the person reads it.
+func notAnID(id string, err error) error {
+	return Troubled(fmt.Sprintf("%q isn't a work package's ID, which is like AGT-12", id), err)
 }
 
 // ShowWorkPackage reads a work package, its Brief when it has one, its links to other work

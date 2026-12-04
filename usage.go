@@ -387,7 +387,7 @@ func accountWords(a Account) string {
 }
 
 // BalanceTip is the balance part's tip: the API key's prepaid credit, whether it reloads
-// itself, and why the newest read didn't land when it didn't.
+// itself, and that the newest read didn't land when it didn't.
 func BalanceTip(b *Balance) string {
 	switch {
 	case b == nil, b.Observed == 0 && !b.SignedOut:
@@ -401,9 +401,10 @@ func BalanceTip(b *Balance) string {
 	if b.AutoReload {
 		reload = "Auto-reload is on"
 	}
+	// b.Failed is the reader's error, for its log: the person reads that the read failed.
 	failed := ""
 	if b.Failed != "" {
-		failed = "The newest read failed: " + b.Failed
+		failed = "The newest read failed"
 	}
 	return Tip("API key balance: "+b.Amount(), reload, failed)
 }

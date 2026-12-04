@@ -180,7 +180,8 @@ func CITip(l *records.CILoad, now time.Time, offline bool) string {
 		return ""
 	}
 	if l.Failed > 0 && l.Observed == 0 {
-		return Tip("Forgejo CI: not read yet, the read failed", l.Error)
+		// l.Error is strip-owner's error, for its log: the person reads that the read failed.
+		return Tip("Forgejo CI: not read yet, the read failed")
 	}
 	running, waiting := l.Count()
 	head := "Forgejo CI: nothing running or waiting"
@@ -197,7 +198,7 @@ func CITip(l *records.CILoad, now time.Time, offline bool) string {
 	}
 	switch {
 	case l.Failed > 0:
-		tail = append(tail, "As of "+Span(now.Sub(time.Unix(l.Observed, 0)))+" ago; the read since failed: "+l.Error)
+		tail = append(tail, "As of "+Span(now.Sub(time.Unix(l.Observed, 0)))+" ago; reading it since failed")
 	case offline:
 		tail = append(tail, "May be behind: strip-owner can't hear Forgejo")
 	}

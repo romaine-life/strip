@@ -19,11 +19,13 @@ import (
 
 var ticketRE = regexp.MustCompile(`^(?:[0-9]{1,7}|[A-Z][A-Z0-9_]{0,9}-[0-9]{1,7})$`)
 
-// openProject calls the home OpenProject's API as this machine; a test replaces it.
+// openProject calls the home OpenProject's API as this machine; a test replaces it. Every
+// failure carries what the person at the screen reads of it (a Trouble), its error as it
+// was.
 var openProject = func(method, path string, body, out any) error {
 	credentials, err := authclient.ReadOpenProjectCredentials(context.Background())
 	if err != nil {
-		return err
+		return Troubled("this PC couldn't get its OpenProject sign-in", err)
 	}
 	var payload bytes.Buffer
 	if body != nil {
@@ -39,23 +41,24 @@ var openProject = func(method, path string, body, out any) error {
 	req.Header.Set("Content-Type", "application/json")
 	res, err := netclient.Client().Do(req)
 	if err != nil {
-		return err
+		return Troubled("OpenProject didn't answer", err)
 	}
 	defer res.Body.Close()
 	if res.StatusCode < 200 || res.StatusCode > 299 {
-		return refusal(res)
+		r := refusal(res)
+		return Troubled(r.said(), r)
 	}
 	if out == nil { // a DELETE answers 204 with no body
 		return nil
 	}
-	return json.NewDecoder(res.Body).Decode(out)
+	return Troubled("OpenProject's answer couldn't be read", json.NewDecoder(res.Body).Decode(out))
 }
 
 // refusal is a failed call's error with OpenProject's own reason, which its
 // API v3 error body gives as a message, and for a request breaking several
 // rules as one message per rule: the status alone ("422 Unprocessable
 // Entity") says nothing of what to change.
-func refusal(res *http.Response) error {
+func refusal(res *http.Response) *refused {
 	var body struct {
 		Message  string `json:"message"`
 		Embedded struct {
@@ -64,19 +67,54 @@ func refusal(res *http.Response) error {
 			} `json:"errors"`
 		} `json:"_embedded"`
 	}
+	r := &refused{code: res.StatusCode, status: res.Status}
 	if json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&body) != nil || body.Message == "" {
-		return fmt.Errorf("OpenProject: %s", res.Status)
+		return r
 	}
-	var reasons []string
 	for _, e := range body.Embedded.Errors {
 		if e.Message != "" {
-			reasons = append(reasons, e.Message)
+			r.reasons = append(r.reasons, e.Message)
 		}
 	}
-	if len(reasons) == 0 {
-		reasons = []string{body.Message}
+	if len(r.reasons) == 0 {
+		r.reasons = []string{body.Message}
 	}
-	return fmt.Errorf("OpenProject: %s: %s", res.Status, strings.Join(reasons, " "))
+	return r
+}
+
+// refused is OpenProject turning a call down: its status and its reasons.
+type refused struct {
+	code    int
+	status  string
+	reasons []string
+}
+
+func (r *refused) Error() string {
+	if len(r.reasons) == 0 {
+		return "OpenProject: " + r.status
+	}
+	return "OpenProject: " + r.status + ": " + strings.Join(r.reasons, " ")
+}
+
+// said is the refusal as the person at the screen reads it. Only a change OpenProject
+// turned down for what it held keeps OpenProject's own reasons, which are written for a
+// person and say what to change ("Subject can't be blank.").
+func (r *refused) said() string {
+	switch {
+	case r.code == http.StatusUnauthorized:
+		return "OpenProject didn't accept this PC's sign-in"
+	case r.code == http.StatusForbidden:
+		return "OpenProject doesn't allow this PC that"
+	case r.code == http.StatusNotFound:
+		return "OpenProject doesn't have it"
+	case r.code == http.StatusConflict:
+		return "it changed in OpenProject at the same moment; try again"
+	case (r.code == http.StatusUnprocessableEntity || r.code == http.StatusBadRequest) && len(r.reasons) > 0:
+		return "OpenProject turned it down: " + strings.Join(r.reasons, " ")
+	case r.code >= 500:
+		return "OpenProject had a fault of its own"
+	}
+	return "OpenProject turned it down"
 }
 
 type workPackage struct {
@@ -124,7 +162,7 @@ func ReadTicket(home, id string) (*Ticket, error) {
 		return ReadLinearTicket(id)
 	}
 	if !ticketRE.MatchString(id) {
-		return nil, fmt.Errorf("invalid work package id %q", id)
+		return nil, notAnID(id, fmt.Errorf("invalid work package id %q", id))
 	}
 	var wp workPackage
 	if err := openProject("GET", "/work_packages/"+id, nil, &wp); err != nil {

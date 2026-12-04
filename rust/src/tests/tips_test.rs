@@ -249,8 +249,8 @@ fn pr_tip_lines_say_what_stops_it() {
     );
 }
 
-/// The balance tip says the amount and whether it reloads, why the newest read failed, and
-/// when there is nothing to show, why.
+/// The balance tip says the amount and whether it reloads, that the newest read failed (never
+/// the reader's error, which is for its log), and when there is nothing to show, why.
 #[test]
 fn balance_tip_says_the_amount_or_why_not() {
     let b = |observed: i64, cents: i64, signed_out: bool, failed: &str| Balance {
@@ -270,20 +270,20 @@ fn balance_tip_says_the_amount_or_why_not() {
         "API key balance: the Console sign-in is gone\nLast read: $2.50"
     );
     assert_eq!(
-        balance_tip(Some(&b(1, 500, false, "the page timed out"))),
-        "API key balance: $5.00\nAuto-reload is off\nThe newest read failed: the page timed out"
+        balance_tip(Some(&b(1, 500, false, "navigate: net::ERR_TIMED_OUT"))),
+        "API key balance: $5.00\nAuto-reload is off\nThe newest read failed"
     );
 }
 
 /// The CI tip lists as many jobs as fit and how many more there are, and says when the
-/// reading may be behind.
+/// reading may be behind, never with strip-owner's error, which is for its log.
 #[test]
 fn ci_tip_lists_what_fits() {
     let now = tip_now();
     let mut l = CILoad {
         observed: unix(&now, -5),
         failed: unix(&now, 0),
-        error: "Forgejo answered 502".into(),
+        error: "dial tcp 10.0.0.5:443: i/o timeout".into(),
         ..CILoad::default()
     };
     for name in ["a", "b", "c", "d", "e", "f"] {
@@ -297,7 +297,7 @@ fn ci_tip_lists_what_fits() {
     }
     assert_eq!(
         ci_tip(Some(&l), &now, false),
-        "Forgejo CI: 6 running, 0 waiting\nLinux · running · r a\nLinux · running · r b\nLinux · running · r c\nand 3 more\nAs of 5m ago; the read since failed: Forgejo answered 502"
+        "Forgejo CI: 6 running, 0 waiting\nLinux · running · r a\nLinux · running · r b\nLinux · running · r c\nand 3 more\nAs of 5m ago; reading it since failed"
     );
     let idle = CILoad {
         observed: unix(&now, 0),

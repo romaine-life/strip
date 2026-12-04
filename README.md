@@ -28,6 +28,15 @@ project, for the picker to list under each repo
 changed last, since a time, since OpenProject gives that only with the whole work package
 ([ATC-288](https://openproject.home.romaine.life/wp/ATC-288)).
 
+What a failure says to the person at the screen goes through one path
+([STR-5](https://openproject.home.romaine.life/wp/STR-5)): `Failed("read the work package", err)`
+is "Couldn't read the work package: OpenProject didn't answer.", the cause in the strip's own
+words, never the error's. A cause the strip knows travels as a `Trouble` (`Troubled(say, err)`),
+whose `Error` is still the error it carries, for programs and agents; OpenProject's calls give
+every failure one, and strip-owner not answering is known by its socket. A cause it doesn't
+know is said as where its detail is: the error goes to `Log`, which a tool points at its own
+log with `LogAs`. The CI and balance tips say a read failed, never the reader's error.
+
 `haiku` (`forgejo.romaine.life/romaine-life/strip/haiku`) asks a small model a one-shot question
 through the Claude Code running the caller's hook; the strip and tmux-strip use it.
 

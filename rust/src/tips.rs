@@ -500,7 +500,8 @@ pub fn balance_tip(b: Option<&Balance>) -> String {
     let failed = if b.failed.is_empty() {
         String::new()
     } else {
-        format!("The newest read failed: {}", b.failed)
+        // b.failed is the reader's error, for its log: the person reads that the read failed.
+        "The newest read failed".to_string()
     };
     tip(&[
         format!("API key balance: {}", b.amount()),
@@ -516,10 +517,8 @@ pub fn ci_tip(l: Option<&CILoad>, now: &gotime::Time, offline: bool) -> String {
         return String::new();
     };
     if l.failed > 0 && l.observed == 0 {
-        return tip(&[
-            "Forgejo CI: not read yet, the read failed".to_string(),
-            l.error.clone(),
-        ]);
+        // l.error is strip-owner's error, for its log: the person reads that the read failed.
+        return tip(&["Forgejo CI: not read yet, the read failed".to_string()]);
     }
     let (running, waiting) = l.count();
     let head = if running + waiting > 0 {
@@ -538,10 +537,7 @@ pub fn ci_tip(l: Option<&CILoad>, now: &gotime::Time, offline: bool) -> String {
     }
     if l.failed > 0 {
         let ago = span(now.clone().sub(&clock::unix(l.observed)));
-        tail.push(format!(
-            "As of {ago} ago; the read since failed: {}",
-            l.error
-        ));
+        tail.push(format!("As of {ago} ago; reading it since failed"));
     } else if offline {
         tail.push("May be behind: strip-owner can't hear Forgejo".to_string());
     }

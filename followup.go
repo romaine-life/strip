@@ -181,7 +181,7 @@ type FollowUpRead struct {
 // ReadFollowUp reads the follow-up's work package, its brief included.
 func ReadFollowUp(id string) (FollowUpRead, error) {
 	if !ticketRE.MatchString(id) {
-		return FollowUpRead{}, fmt.Errorf("invalid work package id %q", id)
+		return FollowUpRead{}, notAnID(id, fmt.Errorf("invalid work package id %q", id))
 	}
 	var wp map[string]json.RawMessage
 	if err := openProject("GET", "/work_packages/"+id, nil, &wp); err != nil {
@@ -232,7 +232,7 @@ func rejected() (string, error) { return statusHref("Rejected") }
 // DropFollowUp closes the follow-up as Rejected, saying it was dropped from the strip.
 func DropFollowUp(id string) error {
 	if !ticketRE.MatchString(id) {
-		return fmt.Errorf("invalid work package id %q", id)
+		return notAnID(id, fmt.Errorf("invalid work package id %q", id))
 	}
 	status, err := rejected()
 	if err != nil {
